@@ -28,8 +28,8 @@ ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=20:r=25 -f lavfi -i sine=440
 
 $process = Start-Process $App -PassThru
 try {
-    for ($i = 0; $i -lt 150 -and !$process.MainWindowHandle; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
-    if (!$process.MainWindowHandle) { throw 'Kein Fenster' }
+    for ($i = 0; $i -lt 150 -and $process.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
+    if ($process.MainWindowHandle -eq 0) { throw 'Kein Fenster' }
     $window = $auto::FromHandle($process.MainWindowHandle)
     Start-Sleep 1
     Photo '1-start'
