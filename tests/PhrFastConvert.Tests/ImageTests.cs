@@ -74,6 +74,16 @@ public sealed class ImageTests : IDisposable
         for (var i = 0; i < rgba.Length; i += 4) Assert.Equal((55, 161, 197, 255), (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]));
     }
 
+    [Fact]
+    public async Task Original_size_keeps_every_pixel()
+    {
+        static (int, int, int, int) Pattern(int x, int y) => (x * 7 % 256, y * 11 % 256, (x + y) * 5 % 256, 255 - x % 200);
+        var (info, rgba, _) = await Run(Write("muster.png", 161, 91, Pattern, Png), Hd with { Target = Target.Original, Superscale = true });
+        Assert.Equal((161, 91, "rgba"), (info.Width, info.Height, info.PixelFormat));
+        for (var i = 0; i < 161 * 91; i++)
+            Assert.Equal(Pattern(i % 161, i / 161), (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]));
+    }
+
     // Roter Kreis mit weicher Kante. Die durchsichtigen Stellen tragen unsichtbar Grün.
     private static (int, int, int, int) Circle(int x, int y)
     {

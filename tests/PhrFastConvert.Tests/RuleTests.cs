@@ -20,7 +20,37 @@ public class RuleTests
     [InlineData(Target.Hd, 10, 7, 5)]
     public void Bitrates_match_the_specification(Target target, int big, int normal, int small) =>
         Assert.Equal([big, normal, small],
-            Enum.GetValues<Quality>().Select(q => new Preset(target, q, AudioMode.Aac).VideoMbits));
+            Enum.GetValues<Quality>().Select(q => new Preset(target, q, AudioMode.Aac).MbitsFor(Video(640, 360))));
+
+    private static VideoStream Video(int w, int h, double pixel = 1, bool rotated = false) => new(0, w, h, pixel, rotated, false, "", "");
+
+    [Theory]
+    [InlineData(1920, 1080, 1.0, false, 1920, 1080, 8)]
+    [InlineData(1920, 804, 1.0, false, 1920, 804, 8)]
+    [InlineData(1440, 1080, 1.0, false, 1440, 1080, 8)]
+    [InlineData(1920, 1080, 1.0, true, 1080, 1920, 8)]    // Hochformat vom Handy
+    [InlineData(4096, 2160, 1.0, false, 4096, 2160, 20)]
+    [InlineData(1600, 900, 1.0, false, 1600, 900, 7)]
+    [InlineData(720, 576, 64 / 45.0, false, 1024, 576, 5)] // Pixel werden 1:1
+    [InlineData(641, 361, 1.0, false, 640, 360, 5)]        // H.264 braucht gerade Werte
+    public void Original_keeps_the_size_and_takes_the_nearest_bitrate(int w, int h, double pixel, bool rotated, int width, int height, int mbits)
+    {
+        var preset = new Preset(Target.Original, Quality.Small, AudioMode.Aac, Superscale: true);
+        var video = Video(w, h, pixel, rotated);
+        Assert.Equal((width, height), FfmpegArguments.OutputSize(preset, video));
+        Assert.Equal(mbits, preset.MbitsFor(video));
+        Assert.Null(Superscaler.ScaleFor(preset, video));
+    }
+
+    [Fact]
+    public void Original_is_readable_on_the_button()
+    {
+        var preset = new Preset(Target.Original, Quality.Small, AudioMode.Aac, Superscale: true);
+        Assert.Equal("Original small", preset.DisplayName);
+        Assert.Equal(["Originalgröße und -fps", "small AAC"], preset.Summary);
+        Assert.Equal("Originalgröße 25fps", (preset with { FrameRate = FrameRate.Fps25 }).Summary[0]);
+        Assert.Equal("5–20 Mbit/s", preset.MbitsText);
+    }
 
     [Fact]
     public void Output_is_named_after_slot_and_time_and_never_overwrites()
@@ -81,6 +111,7 @@ public class RuleTests
         Assert.Equal(Preset.Defaults, store.Load());
 
         var changed = Preset.Defaults.ToArray();
+        changed[1] = new(Target.Original, Quality.Small, AudioMode.Aac);
         changed[2] = new(Target.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true, "#FF8800", FrameRate.Fps50);
         store.Save(changed);
         Assert.Equal(changed, store.Load());

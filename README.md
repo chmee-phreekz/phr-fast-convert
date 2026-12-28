@@ -1,3 +1,5 @@
+<img src="assets/phr-fast-convert.png" alt="Logo: zwei verschieden große 16:9-Rechtecke auf einer orangen Kachel" width="96">
+
 # phr-fast-convert
 
 Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
@@ -31,8 +33,13 @@ Die Pfade der neuen Dateien stehen in der Standardausgabe, Fortschritt und Fehle
 | FHD | 1920 × 1080 | 25 Mbit/s | 14 Mbit/s | 8 Mbit/s |
 | 900p | 1600 × 900 | 20 Mbit/s | 12 Mbit/s | 7 Mbit/s |
 | HD | 1280 × 720 | 10 Mbit/s | 7 Mbit/s | 5 Mbit/s |
+| Wie Original | unverändert | Wert der nächstliegenden Größe | ebenso | ebenso |
 
 - Video wird immer MP4 mit H.264. Breiter als 16:9: Die Breite ist fest. Schmaler: Die Höhe ist fest. Pixel sind immer 1:1, kleinere Videos werden hochskaliert.
+- „Wie Original“ lässt die Auflösung von Videos und Bildern unverändert.
+  - Big, Normal und Small nehmen die Bitrate der Größe, die dem Original am nächsten liegt. Ein Video mit 1920 × 1080 bekommt also die Werte von FHD, eines mit 640 × 360 die von HD. Hochformat zählt wie Querformat.
+  - Superscaling hat hier keine Wirkung, weil nichts vergrößert wird.
+  - Nicht quadratische Pixel werden trotzdem 1:1 umgerechnet. Videos mit ungerader Breite oder Höhe verlieren einen Pixel, weil H.264 gerade Werte braucht.
 - Bildrate: „Wie Original“ oder fest 23,976, 24, 25, 29,97, 30, 50, 59,94 oder 60. Das Ergebnis hat immer eine konstante Bildrate, auch wenn das Original eine variable hat. Bei Halbbildern (etwa 1080i50) ergibt „Wie Original“ 25 Bilder pro Sekunde, mit der Einstellung 50 bleibt die volle Bewegung erhalten.
 - Tonspuren: Passthrough lässt sie unverändert. AAC Stereo (160 kbit/s) normalisiert jede Spur auf einen Spitzenpegel von −3 dBFS. Tonformate, die nicht in MP4 passen, vor allem PCM, werden auch bei Passthrough zu AAC.
 - Bilder (PNG, JPEG, TIFF, WebP, BMP, GIF und weitere) folgen denselben Größenregeln und werden immer PNG. Transparenz, 16 Bit und das Farbprofil bleiben erhalten. Superscaling folgt dem Preset, Denoising gibt es bei Bildern nie. HEIC und AVIF gehen noch nicht. Ein animiertes GIF wird wie ein Video behandelt.
@@ -61,3 +68,4 @@ Der Code steht unter der MIT-Lizenz. Im fertigen Paket liegen die Lizenzen aller
 - **FFmpeg** ist ein eigenes Programm unter der GPL. Es stammt von [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). Genaue Version und Quellcode stehen in `ffmpeg/QUELLCODE.txt`.
 - **Real-ESRGAN** ([xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), realesr-general-wdn-x4v3, BSD-3-Clause) liefert die Modelle für das Superscaling. `tools/build_realesrgan_onnx.py` erzeugt sie neu.
 - **ONNX Runtime** und **.NET** stehen unter der MIT-Lizenz, **DirectML** unter den Lizenzbedingungen von Microsoft.
+- Das **Testvideo** im Ordner [testvideo](testvideo) steht unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), nicht unter der MIT-Lizenz. Es ist eine bearbeitete Fassung von „El Fuente“ (Netflix Open Content) mit drei Rauschstufen zum Ausprobieren von Denoising und Superscaling. Einzelheiten stehen in [QUELLE.md](testvideo/QUELLE.md). Im fertigen Paket ist es nicht enthalten.

@@ -94,7 +94,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             }
 
             var denoise = audioOnly ? null : await DenoiseFilterAsync(preset, info.Video!, cancel);
-            if (!audioOnly && preset.Superscale && Superscaler.ScaleFor(preset.Video!, info.Video!) is { } scale)
+            if (!audioOnly && Superscaler.ScaleFor(preset, info.Video!) is { } scale)
             {
                 var (w, h) = info.Video!.DisplaySize;
                 var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.SuperscaleRate(preset, info.Video));
@@ -116,7 +116,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     /// <summary>Einzelbild nach denselben Größenregeln wie Video, immer als PNG. Denoising gibt es hier nie.</summary>
     private async Task<string> ConvertImageAsync(string source, string destination, Preset preset, VideoStream picture, CancellationToken cancel)
     {
-        if (preset.Video is not { } target) throw new ConversionException("Dieses Preset gibt nur Ton aus. Bilder brauchen ein Preset mit einer Größe.");
+        if (preset.IsAudioOnly) throw new ConversionException("Dieses Preset gibt nur Ton aus. Bilder brauchen ein Preset mit einer Größe.");
         var (width, height) = picture.Rotated ? (picture.Height, picture.Width) : (picture.Width, picture.Height);
         if ((long)width * height * 8 > Array.MaxLength) throw new ConversionException("Das Bild ist zu groß");
 
@@ -126,10 +126,10 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         var transparent = image.HasTransparency;
         var profile = StillImage.ColorProfileChunk(await ReadAllAsync(FfmpegArguments.ExtractProfile(source), cancel));
 
-        var (w, h) = FfmpegArguments.FitSize(target, picture.DisplayAspect);
+        var (w, h) = FfmpegArguments.OutputSize(preset, picture, image: true);
         var result = await Task.Run(() =>
         {
-            if (preset.Superscale && Superscaler.ScaleFor(target, picture) is { } scale)
+            if (Superscaler.ScaleFor(preset, picture) is { } scale)
             {
                 using var scaler = new Superscaler(scale, AllowSuperscalingOnCpu);
                 var (color, alpha) = StillImage.Split(image);

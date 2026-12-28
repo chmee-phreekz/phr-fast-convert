@@ -5,7 +5,7 @@ Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei 
 **Installieren:** ZIP herunterladen, entpacken und `phr-fast-convert.exe` starten. FFmpeg ist dabei. Die App ist nicht signiert, deshalb kann Windows beim ersten Start warnen.
 
 **Kann:**
-- MP4 mit H.264 in UHD, FHD, 1600 × 900 oder HD, je drei Bitraten, konstante Bildrate
+- MP4 mit H.264 in UHD, FHD, 1600 × 900, HD oder der Originalgröße, je drei Bitraten, konstante Bildrate
 - Ton unverändert oder als AAC Stereo, normalisiert auf −3 dBFS; reine Audiodateien als MP3
 - Bilder als PNG nach denselben Größenregeln, mit Transparenz
 - Denoising und Superscaling, pro Preset zuschaltbar. Superscaling braucht eine Grafikkarte mit DirectX 12.

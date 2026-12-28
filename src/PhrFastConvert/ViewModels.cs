@@ -40,7 +40,7 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
 
     public string Name { get => Preset.Name; set => Set(Preset with { Name = value }); }
     public bool HasNoName => Preset.Name.Length == 0;
-    public bool IsVideo => Preset.Video is not null;
+    public bool IsVideo => !Preset.IsAudioOnly;
 
     public string TextColor => HexColor.TextOn(Preset.Color);
     public bool HexIsValid => HexColor.TryNormalize(_hexText, out _);
@@ -73,12 +73,18 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
     }
 
     public IEnumerable<Choice> Targets => Enum.GetValues<Target>().Select(t =>
-        Preset.VideoTargets.TryGetValue(t, out var v)
-            ? Option("Ziel", v.Name, $"{v.Width} × {v.Height}", p => p with { Target = t })
-            : Option("Ziel", "Nur Audio", "MP3, 192 kbit/s", p => p with { Target = t }));
+    {
+        var (name, detail) = t switch
+        {
+            Target.Original => ("Wie Original", "Unverändert"),
+            Target.AudioOnly => ("Nur Audio", "MP3, 192 kbit/s"),
+            _ => (Preset.VideoTargets[t].Name, $"{Preset.VideoTargets[t].Width} × {Preset.VideoTargets[t].Height}"),
+        };
+        return Option("Ziel", name, detail, p => p with { Target = t });
+    });
 
     public IEnumerable<Choice> Qualities => Enum.GetValues<Quality>().Select(q =>
-        Option("Bitrate", q.ToString(), $"{(Preset with { Quality = q }).VideoMbits} Mbit/s", p => p with { Quality = q }));
+        Option("Bitrate", q.ToString(), (Preset with { Quality = q }).MbitsText, p => p with { Quality = q }));
 
     public IEnumerable<Choice> Rates => Enum.GetValues<FrameRate>().Select(r =>
         Option("Bildrate", FrameRates.Name(r), "", p => p with { FrameRate = r }));
@@ -102,8 +108,11 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
         Option("Superscaling", "An", "", p => p with { Superscale = true }),
     ];
 
-    public string Info => Preset.Video is { } v
-        ? $"Breiter als 16:9: Breite fest {v.Width}. Schmaler als 16:9: Höhe fest {v.Height}. Pixel immer 1:1. Bilder werden PNG, ohne Denoising."
+    public string Info => IsVideo
+        ? (Preset.FixedSize is { } v
+              ? $"Breiter als 16:9: Breite fest {v.Width}. Schmaler als 16:9: Höhe fest {v.Height}."
+              : "Die Auflösung bleibt, die Bitrate richtet sich nach ihr. Superscaling hat hier keine Wirkung.")
+          + " Pixel immer 1:1. Bilder werden PNG, ohne Denoising."
           + (Preset.Audio == AudioMode.Passthrough ? " PCM-Ton wird zu AAC, weil MP4 ihn nicht zuverlässig abspielt." : "")
         : "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS.";
 
