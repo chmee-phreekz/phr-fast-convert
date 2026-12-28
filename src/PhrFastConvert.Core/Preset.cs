@@ -13,8 +13,10 @@ public sealed record VideoTarget(string Name, int Width, int Height, int[] Mbits
 // Denoise und Superscale sind vorbereitet, werden aber noch nicht ausgewertet. Beide sind standardmäßig aus.
 public sealed record Preset(
     Target Target, Quality Quality, AudioMode Audio, string Name = "",
-    Denoise Denoise = Denoise.Off, bool Superscale = false)
+    Denoise Denoise = Denoise.Off, bool Superscale = false, string Color = Preset.DefaultColor)
 {
+    public const string DefaultColor = "#454A4C";
+
     public static readonly IReadOnlyDictionary<Target, VideoTarget> VideoTargets = new Dictionary<Target, VideoTarget>
     {
         [Target.Uhd] = new("UHD", 3840, 2160, [40, 30, 20]),

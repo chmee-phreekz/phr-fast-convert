@@ -22,6 +22,8 @@ function Photo($name) {
     $image.Save("$PWD/screenshots/$name.png")
 }
 
+Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
 $folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
 $source = Join-Path $folder.FullName 'Probe.mov'
 ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=20:r=25 -f lavfi -i sine=440:d=20 -c:v mpeg4 -c:a pcm_s16le $source
@@ -39,6 +41,8 @@ try {
     Click 'UHD'
     Click 'Big'
     Find 'UHD big' | Out-Null
+    (Find 'Hex-Farbe').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('f80')
+    Start-Sleep 1
     Photo '2-einstellen'
     if ($window.Current.BoundingRectangle.Height -le $closed) { throw 'Einstellungen nicht sichtbar' }
 
@@ -62,7 +66,7 @@ try {
     Start-Sleep 5
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
-    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big') { throw 'Preset nicht gespeichert' }
+    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].Color -ne '#FF8800') { throw 'Preset nicht gespeichert' }
 }
 catch { Photo 'fehler'; throw }
 finally { if (!$process.HasExited) { $process.Kill() } }

@@ -1,6 +1,8 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using Microsoft.Win32;
 using PhrFastConvert.Core;
@@ -17,8 +19,10 @@ public partial class MainWindow : Window
         _model = new(new PresetStore(PresetStore.DefaultPath), Converter.Locate(AppContext.BaseDirectory));
         DataContext = _model;
         SourceInitialized += (_, _) => UseDarkTitleBar();
+        SizeChanged += (_, _) => KeepOnScreen();
         Closing += (_, e) =>
         {
+            _model.SaveNow();
             if (_model.IsRunning && MessageBox.Show(this, "Es läuft noch eine Konvertierung. Abbrechen und beenden?", Title,
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 e.Cancel = true;
@@ -37,6 +41,14 @@ public partial class MainWindow : Window
         Close();
     }
 
+    // Beim Aufklappen wächst das Fenster nach unten. Passt es nicht mehr, rückt es nach oben.
+    private void KeepOnScreen()
+    {
+        var area = SystemParameters.WorkArea;
+        if (Left >= area.Left && Left < area.Right && Top + ActualHeight > area.Bottom)
+            Top = Math.Max(area.Top, area.Bottom - ActualHeight);
+    }
+
     private static T Item<T>(object sender) => (T)((FrameworkElement)sender).DataContext;
 
     private void Preset_Click(object sender, RoutedEventArgs e) => _model.Toggle(Item<SlotViewModel>(sender));
@@ -44,6 +56,10 @@ public partial class MainWindow : Window
     private void Choice_Click(object sender, RoutedEventArgs e) => Item<Choice>(sender).Select();
 
     private void Save_Click(object sender, RoutedEventArgs e) => _model.CloseSettings();
+
+    private void Hex_GotFocus(object sender, KeyboardFocusChangedEventArgs e) => ((TextBox)sender).SelectAll();
+
+    private void Hex_LostFocus(object sender, RoutedEventArgs e) => (((TextBox)sender).DataContext as SlotViewModel)?.ResetHexText();
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {

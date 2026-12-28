@@ -1,0 +1,38 @@
+<UserControl x:Class="PhrFastConvert.ColorPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Height="112" Focusable="False">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition />
+            <ColumnDefinition Width="44" />
+        </Grid.ColumnDefinitions>
+        <!-- Links Sättigung und Helligkeit, rechts der Farbton -->
+        <Grid x:Name="Area" Cursor="Cross" ClipToBounds="True" MouseLeftButtonDown="Area_Down" MouseMove="Area_Move" MouseLeftButtonUp="Release" SizeChanged="Layout_Changed">
+            <Rectangle x:Name="HueFill" />
+            <Rectangle>
+                <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FFFFFFFF" /><GradientStop Color="#00FFFFFF" Offset="1" /></LinearGradientBrush></Rectangle.Fill>
+            </Rectangle>
+            <Rectangle>
+                <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" /><GradientStop Color="#FF000000" Offset="1" /></LinearGradientBrush></Rectangle.Fill>
+            </Rectangle>
+            <Canvas IsHitTestVisible="False">
+                <Ellipse x:Name="AreaDot" Width="14" Height="14" Stroke="White" StrokeThickness="2">
+                    <Ellipse.Effect><DropShadowEffect ShadowDepth="0" BlurRadius="3" Opacity="1" /></Ellipse.Effect>
+                </Ellipse>
+            </Canvas>
+        </Grid>
+        <Grid x:Name="Hue" Grid.Column="1" Margin="12,0,0,0" Cursor="SizeNS" MouseLeftButtonDown="Hue_Down" MouseMove="Hue_Move" MouseLeftButtonUp="Release">
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#F00" /><GradientStop Color="#FF0" Offset="0.1667" /><GradientStop Color="#0F0" Offset="0.3333" />
+                        <GradientStop Color="#0FF" Offset="0.5" /><GradientStop Color="#00F" Offset="0.6667" /><GradientStop Color="#F0F" Offset="0.8333" /><GradientStop Color="#F00" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Canvas IsHitTestVisible="False">
+                <Border x:Name="HueBar" Width="32" Height="6" Background="White" BorderBrush="Black" BorderThickness="1" />
+            </Canvas>
+        </Grid>
+    </Grid>
+</UserControl>
