@@ -2,9 +2,11 @@
 
 Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
 
+![Oberfläche mit fünf farbigen Presets und den Einstellungen für Preset 1](docs/oberflaeche.png)
+
 ## Benutzen
 
-1. Ein Quadrat anklicken und Ziel, Bitrate, Tonspuren und Farbe einstellen. Die App merkt sich alles.
+1. Ein Quadrat anklicken und Ziel, Bitrate, Tonspuren, Denoising, Superscaling und Farbe einstellen. Die App merkt sich alles.
 2. Dateien oder einen Ordner auf das Quadrat ziehen. Bei einem Ordner zählen nur die Dateien direkt darin.
 
 Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_P1_202612282130.mp4`. Vorhandene Dateien werden nie überschrieben.
