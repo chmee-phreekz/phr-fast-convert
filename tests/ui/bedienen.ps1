@@ -1,0 +1,68 @@
+﻿# Startet die echte App, stellt ein Preset ein, konvertiert eine Datei und prüft das Ergebnis.
+param([Parameter(Mandatory)][string]$App)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+$auto = [System.Windows.Automation.AutomationElement]
+New-Item -ItemType Directory -Force screenshots | Out-Null
+
+function Find($name, $root = $script:window, $seconds = 15) {
+    $condition = [System.Windows.Automation.PropertyCondition]::new($auto::NameProperty, $name)
+    for ($i = 0; $i -lt $seconds * 5; $i++) {
+        $found = $root.FindFirst('Descendants', $condition)
+        if ($found) { return $found }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "Nicht gefunden: $name"
+}
+function Click($name) { (Find $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500 }
+function Photo($name) {
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $image = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+    $image.Save("$PWD/screenshots/$name.png")
+}
+
+$folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
+$source = Join-Path $folder.FullName 'Probe.mov'
+ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=20:r=25 -f lavfi -i sine=440:d=20 -c:v mpeg4 -c:a pcm_s16le $source
+
+$process = Start-Process $App -PassThru
+try {
+    for ($i = 0; $i -lt 150 -and !$process.MainWindowHandle; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
+    if (!$process.MainWindowHandle) { throw 'Kein Fenster' }
+    $window = $auto::FromHandle($process.MainWindowHandle)
+    Start-Sleep 1
+    Photo '1-start'
+    $closed = $window.Current.BoundingRectangle.Height
+
+    Click 'FHD small'
+    Click 'UHD'
+    Click 'Big'
+    Find 'UHD big' | Out-Null
+    Photo '2-einstellen'
+    if ($window.Current.BoundingRectangle.Height -le $closed) { throw 'Einstellungen nicht sichtbar' }
+
+    # Der Dateidialog blockiert den Klick, deshalb kommt die Eingabe aus einem eigenen Prozess.
+    $typing = Start-Job -ArgumentList $source { param($path)
+        Add-Type -AssemblyName System.Windows.Forms
+        Start-Sleep 5
+        [System.Windows.Forms.SendKeys]::SendWait($path + '{ENTER}')
+    }
+    Click 'Dateien wählen …'
+    Find 'Abbrechen' | Out-Null
+    Start-Sleep 4
+    Photo '3-fortschritt'
+    for ($i = 0; $i -lt 480 -and !($output = Get-ChildItem $folder -Filter 'Probe_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
+    if (!$output) { throw 'Keine Ausgabedatei' }
+    Photo '4-fertig'
+    $stream = ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 $output[0].FullName
+    Write-Host "Ergebnis: $($output[0].Name) $stream"
+    if ("$stream" -ne 'h264,3840,2160 aac') { throw "Unerwartet: $stream" }
+
+    Start-Sleep 5
+    if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
+    $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
+    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big') { throw 'Preset nicht gespeichert' }
+}
+catch { Photo 'fehler'; throw }
+finally { if (!$process.HasExited) { $process.Kill() } }

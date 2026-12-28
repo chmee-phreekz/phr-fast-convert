@@ -1,0 +1,113 @@
+using System.Diagnostics;
+using PhrFastConvert.Core;
+using Xunit;
+
+namespace PhrFastConvert.Tests;
+
+/// <summary>Konvertiert echte, von FFmpeg erzeugte Dateien. FFmpeg muss im PATH liegen.</summary>
+public sealed class ConversionTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("phr ä%d ").FullName;
+    private readonly Converter _converter = Converter.Locate("") ?? throw new InvalidOperationException("FFmpeg fehlt im PATH");
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    private string Make(string name, string arguments)
+    {
+        var path = Path.Combine(_folder, name);
+        var start = new ProcessStartInfo("ffmpeg") { UseShellExecute = false };
+        foreach (var a in ("-v error -y " + arguments).Split(' ')) start.ArgumentList.Add(a);
+        start.ArgumentList.Add("file:" + path);
+        using var p = Process.Start(start)!;
+        p.WaitForExit();
+        Assert.Equal(0, p.ExitCode);
+        return path;
+    }
+
+    private const string Tone = "-f lavfi -i sine=440:d=1:r=48000";
+    private static string Picture(string size) => $"-f lavfi -i testsrc2=s={size}:d=1:r=25";
+
+    private async Task<(MediaInfo Info, double[] Peaks, string Path)> Run(string source, Preset preset)
+    {
+        var path = await _converter.ConvertAsync(source, 1, preset);
+        Assert.Equal(_folder, Path.GetDirectoryName(path));
+        Assert.Empty(Directory.GetFiles(_folder, "*.part"));
+        var info = await _converter.ProbeAsync(path);
+        var peaks = new List<double>();
+        foreach (var a in info.Audio) peaks.Add(await _converter.MeasurePeakAsync(path, a));
+        return (info, peaks.ToArray(), path);
+    }
+
+    [Fact]
+    public async Task Prores_with_two_quiet_pcm_tracks_becomes_normalised_mp4()
+    {
+        var source = Make("Interview.mov", $"{Picture("640x360")} {Tone} -map 0 -map 1 -map 1 -c:v prores_ks -c:a pcm_s16le -filter:a:1 volume=-20dB");
+        var (info, peaks, path) = await Run(source, new(Target.Hd, Quality.Small, AudioMode.Aac));
+        Assert.Equal(".mp4", Path.GetExtension(path));
+        Assert.Equal((1280, 720, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
+        Assert.Equal("bt709", info.Video.Matrix);
+        Assert.Equal(["aac", "aac"], info.Audio.Select(a => a.Codec));
+        Assert.All(peaks, p => Assert.InRange(p, -3.7, -2.3));
+    }
+
+    [Fact]
+    public async Task Anamorphic_source_gets_square_pixels()
+    {
+        var source = Make("dv.mkv", $"{Picture("720x576")} -vf setsar=64/45 -c:v mpeg4");
+        var (info, _, _) = await Run(source, new(Target.Hd, Quality.Small, AudioMode.Aac));
+        Assert.Equal((1280, 720, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
+    }
+
+    [Fact]
+    public async Task Passthrough_leaves_aac_untouched_and_replaces_pcm()
+    {
+        var preset = new Preset(Target.Hd, Quality.Small, AudioMode.Passthrough);
+        var quiet = Make("a.mp4", $"{Picture("320x180")} {Tone} -af volume=-20dB -c:a aac");
+        var before = await _converter.MeasurePeakAsync(quiet, (await _converter.ProbeAsync(quiet)).Audio[0]);
+        var copied = await Run(quiet, preset);
+        Assert.Equal(before, copied.Peaks[0], 2);
+
+        var pcm = await Run(Make("b.mov", $"{Picture("320x180")} {Tone} -c:v mpeg4 -c:a pcm_s16le"), preset);
+        Assert.Equal("aac", pcm.Info.Audio[0].Codec);
+        Assert.InRange(pcm.Peaks[0], -3.7, -2.3);
+    }
+
+    [Theory]
+    [InlineData("ton.wav", "-ar 96000 -c:a pcm_s24le")]
+    [InlineData("ton.mp3", "-c:a libmp3lame")]
+    public async Task Audio_file_becomes_normalised_mp3_with_any_preset(string name, string codec)
+    {
+        var (info, peaks, path) = await Run(Make(name, $"{Tone} {codec}"), Preset.Defaults[0]);
+        Assert.Equal(".mp3", Path.GetExtension(path));
+        Assert.Null(info.Video);
+        Assert.Equal("mp3", info.Audio[0].Codec);
+        Assert.InRange(peaks[0], -3.7, -2.3);
+    }
+
+    [Fact]
+    public async Task Other_files_are_rejected_without_leaving_anything_behind()
+    {
+        var text = Path.Combine(_folder, "notiz.txt");
+        File.WriteAllText(text, "kein Video");
+        await Assert.ThrowsAsync<ConversionException>(() => _converter.ConvertAsync(text, 1, Preset.Defaults[0]));
+        var image = Make("bild.png", $"{Picture("64x64")} -frames:v 1 -update 1");
+        await Assert.ThrowsAsync<ConversionException>(() => _converter.ConvertAsync(image, 1, Preset.Defaults[0]));
+        Assert.Equal(2, Directory.GetFiles(_folder).Length);
+    }
+
+    [Fact]
+    public async Task Cancelling_stops_ffmpeg_and_removes_the_partial_file()
+    {
+        var source = Make("lang.mp4", "-f lavfi -i testsrc2=s=640x360:d=60:r=25 -preset ultrafast");
+        using var cancel = new CancellationTokenSource();
+        var progress = new ImmediateProgress(_ => cancel.Cancel());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _converter.ConvertAsync(source, 1, new(Target.Uhd, Quality.Big, AudioMode.Aac), progress, cancel.Token));
+        Assert.Equal([source], Directory.GetFiles(_folder));
+    }
+
+    private sealed class ImmediateProgress(Action<double> action) : IProgress<double>
+    {
+        public void Report(double value) => action(value);
+    }
+}

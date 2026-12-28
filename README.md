@@ -1,0 +1,39 @@
+# phr-fast-convert
+
+Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
+
+## Benutzen
+
+1. Ein Quadrat anklicken und Ziel, Bitrate und Tonspuren einstellen. Die App merkt sich alles.
+2. Dateien oder einen Ordner auf das Quadrat ziehen. Bei einem Ordner zählen nur die Dateien direkt darin.
+
+Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_P1_202612282130.mp4`. Vorhandene Dateien werden nie überschrieben.
+
+## Regeln
+
+| Ziel | Größe | Big | Normal | Small |
+| --- | --- | --- | --- | --- |
+| UHD | 3840 × 2160 | 40 Mbit/s | 30 Mbit/s | 20 Mbit/s |
+| FHD | 1920 × 1080 | 25 Mbit/s | 14 Mbit/s | 8 Mbit/s |
+| 900p | 1600 × 900 | 20 Mbit/s | 12 Mbit/s | 7 Mbit/s |
+| HD | 1280 × 720 | 10 Mbit/s | 7 Mbit/s | 5 Mbit/s |
+
+- Video wird immer MP4 mit H.264. Breiter als 16:9: Die Breite ist fest. Schmaler: Die Höhe ist fest. Pixel sind immer 1:1, kleinere Videos werden hochskaliert.
+- Tonspuren: Passthrough lässt sie unverändert. AAC Stereo (160 kbit/s) normalisiert jede Spur auf einen Spitzenpegel von −3 dBFS. Tonformate, die nicht in MP4 passen, vor allem PCM, werden auch bei Passthrough zu AAC.
+- Reine Audiodateien und das Ziel „Nur Audio“ ergeben MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS. Bei mehreren Tonspuren zählt die erste.
+- HDR-Videos behalten ihre Farbkennung, werden aber nicht in SDR umgerechnet.
+
+## Bauen
+
+Nötig ist das .NET-10-SDK.
+
+```
+dotnet test tests/PhrFastConvert.Tests
+dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/app
+```
+
+`ffmpeg.exe` und `ffprobe.exe` (samt DLLs) gehören in den Ordner `ffmpeg` neben der App oder in den PATH. Der Workflow unter `.github/workflows` baut das fertige Paket.
+
+## Lizenz
+
+Der Code steht unter der MIT-Lizenz. Das beigelegte FFmpeg ist ein eigenes Programm unter der GPL, siehe `ffmpeg/LICENSE.txt` im Paket. Es stammt von [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), der Quellcode von [ffmpeg.org](https://ffmpeg.org).
