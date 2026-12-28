@@ -1,3 +1,5 @@
+<img src="assets/phr-fast-convert.png" alt="Logo: zwei verschieden große 16:9-Rechtecke auf einer orangen Kachel" width="96">
+
 # phr-fast-convert
 
 Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.

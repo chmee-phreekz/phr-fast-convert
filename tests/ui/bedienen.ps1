@@ -28,6 +28,12 @@ function Photo($name) {
 
 Set-DisplayResolution -Width 1920 -Height 1080 -Force
 
+# Beide Programme müssen das Logo als Symbol tragen. Oben in der Mitte ist die Kachel orange.
+foreach ($exe in $App, (Join-Path (Split-Path $App) 'phr-fast-convert-cli.exe')) {
+    $color = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $exe)).ToBitmap().GetPixel(16, 3)
+    if ($color.R -ne 255 -or $color.G -ne 136 -or $color.B -ne 0) { throw "Falsches Symbol: $exe $color" }
+}
+
 $folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
 $source = Join-Path $folder.FullName 'Probe.mov'
 ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=10:r=25 -f lavfi -i sine=440:d=10 -c:v mpeg4 -c:a pcm_s16le $source

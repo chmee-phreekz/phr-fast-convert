@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>phr-fast-convert-cli</AssemblyName>
+    <ApplicationIcon>../../assets/phr-fast-convert.ico</ApplicationIcon>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
