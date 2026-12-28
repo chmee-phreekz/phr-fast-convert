@@ -35,20 +35,50 @@ public static class FfmpegArguments
         "-f", "null", "-",
     ];
 
-    /// <param name="peaksDb">Gemessener Spitzenpegel je Tonspur, Schlüssel ist der Stream-Index.</param>
-    public static IReadOnlyList<string> Convert(
-        string source, string destination, Preset preset, MediaInfo info, IReadOnlyDictionary<int, double> peaksDb)
+    /// <summary>Erster Teil beim Superscaling: Original entrauschen, Halbbilder auflösen, als rohes RGB ausgeben.</summary>
+    public static IReadOnlyList<string> DecodeRaw(string source, VideoStream video, DenoiseFilter? denoise)
     {
-        var args = new List<string> { "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y", "-i", FileUrl(source) };
+        var (w, h) = video.DisplaySize;
+        return
+        [
+            "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", .. denoise?.GlobalArguments ?? [],
+            "-i", FileUrl(source), "-map", $"0:{video.Index}", "-vf",
+            FirstSteps(video, denoise) + $"fps={OutputRate(video)}:start_time=0,"
+                + $"scale={w}:{h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix={InputMatrix(video)}:out_range=pc,format=rgb24",
+            "-f", "rawvideo", "pipe:1",
+        ];
+    }
+
+    /// <summary>bwdif macht aus jedem Halbbild ein ganzes Bild und verdoppelt so die Bildrate.</summary>
+    public static string OutputRate(VideoStream video)
+    {
+        if (!video.Interlaced) return video.FrameRate;
+        var parts = video.FrameRate.Split('/');
+        return $"{long.Parse(parts[0], CultureInfo.InvariantCulture) * 2}/{parts[1]}";
+    }
+
+    /// <param name="peaksDb">Gemessener Spitzenpegel je Tonspur, Schlüssel ist der Stream-Index.</param>
+    /// <param name="raw">Gesetzt beim Superscaling: Das Bild kommt vergrößert über die Standardeingabe statt aus der Datei.</param>
+    public static IReadOnlyList<string> Convert(
+        string source, string destination, Preset preset, MediaInfo info, IReadOnlyDictionary<int, double> peaksDb,
+        DenoiseFilter? denoise = null, RawPicture? raw = null)
+    {
+        var args = new List<string> { "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y" };
         var audioOnly = IsAudioOnly(preset, info);
+        if (raw is not null)
+            args.AddRange(["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", $"{raw.Width}x{raw.Height}", "-framerate", raw.FrameRate, "-i", "pipe:0"]);
+        else if (denoise is not null && !audioOnly)
+            args.AddRange(denoise.GlobalArguments);
+        args.AddRange(["-i", FileUrl(source)]);
+        var original = raw is null ? 0 : 1;
 
         if (!audioOnly)
         {
             var rate = preset.VideoMbits;
-            args.AddRange(["-map", $"0:{info.Video!.Index}", "-vf", VideoFilter(preset.Video!, info.Video)]);
+            args.AddRange(["-map", raw is null ? $"0:{info.Video!.Index}" : "0:0", "-vf", VideoFilter(preset.Video!, info.Video!, denoise, raw)]);
             args.AddRange(["-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-pix_fmt", "yuv420p"]);
             args.AddRange(["-b:v", $"{rate}M", "-maxrate", $"{rate * 3 / 2}M", "-bufsize", $"{rate * 2}M"]);
-            if (ConvertsToBt709(info.Video))
+            if (ConvertsToBt709(info.Video!))
                 args.AddRange(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]);
         }
 
@@ -56,7 +86,7 @@ public static class FfmpegArguments
         for (var i = 0; i < tracks.Count; i++)
         {
             var track = tracks[i];
-            args.AddRange(["-map", $"0:{track.Index}"]);
+            args.AddRange(["-map", $"{original}:{track.Index}"]);
             if (!NeedsEncoding(preset, info, track))
             {
                 args.AddRange([$"-c:a:{i}", "copy"]);
@@ -72,17 +102,20 @@ public static class FfmpegArguments
         return args;
     }
 
-    private static string VideoFilter(VideoTarget target, VideoStream video)
+    // Feste Reihenfolge: Denoising steht ganz vorn, vor jedem anderen Arbeitsschritt.
+    private static string FirstSteps(VideoStream video, DenoiseFilter? denoise) =>
+        (denoise is null ? "" : denoise.Filter + ",") + (video.Interlaced ? "bwdif," : "");
+
+    private static string VideoFilter(VideoTarget target, VideoStream video, DenoiseFilter? denoise, RawPicture? raw)
     {
         var (w, h) = FitSize(target, video.DisplayAspect);
-        // Feste Reihenfolge: Denoising gehört später ganz nach vorn, vor jeden anderen Arbeitsschritt.
-        var deinterlace = video.Interlaced ? "bwdif," : "";
+        if (raw is not null) return $"scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv,setsar=1";
         var color = ConvertsToBt709(video) ? $":in_color_matrix={InputMatrix(video)}:out_color_matrix=bt709:out_range=tv" : "";
-        return $"{deinterlace}scale={w}:{h}:flags=lanczos{color},setsar=1";
+        return $"{FirstSteps(video, denoise)}scale={w}:{h}:flags=lanczos{color},setsar=1";
     }
 
     // HDR- und BT.2020-Material behält seine Farbkennung.
-    private static bool ConvertsToBt709(VideoStream v) =>
+    internal static bool ConvertsToBt709(VideoStream v) =>
         !v.Matrix.StartsWith("bt2020", StringComparison.Ordinal) && v.Transfer is not ("smpte2084" or "arib-std-b67");
 
     private static string InputMatrix(VideoStream v) => v.Matrix switch

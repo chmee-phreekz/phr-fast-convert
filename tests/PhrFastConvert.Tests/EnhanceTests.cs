@@ -1,0 +1,182 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using PhrFastConvert.Core;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace PhrFastConvert.Tests;
+
+/// <summary>Denoising und Superscaling mit echtem FFmpeg. Ohne Grafikkarte rechnet die CPU, daher winzige Bilder.</summary>
+public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("phr ö%d ").FullName;
+    private readonly Converter _converter = Cpu();
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    private static Converter Cpu()
+    {
+        var folder = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator)
+            .First(f => File.Exists(Path.Combine(f, "ffmpeg")) || File.Exists(Path.Combine(f, "ffmpeg.exe")));
+        var suffix = OperatingSystem.IsWindows() ? ".exe" : "";
+        return new(Path.Combine(folder, "ffmpeg" + suffix), Path.Combine(folder, "ffprobe" + suffix)) { AllowSuperscalingOnCpu = true };
+    }
+
+    private static string Run(string arguments, params string[] more)
+    {
+        var start = new ProcessStartInfo("ffmpeg") { UseShellExecute = false, RedirectStandardError = true };
+        foreach (var a in ("-hide_banner -nostdin -y " + arguments).Split(' ').Concat(more)) start.ArgumentList.Add(a);
+        using var p = Process.Start(start)!;
+        var text = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        Assert.True(p.ExitCode == 0, text);
+        return text;
+    }
+
+    private string Make(string name, string arguments)
+    {
+        var path = Path.Combine(_folder, name);
+        Run(arguments, "file:" + path);
+        return path;
+    }
+
+    private static readonly VideoStream Interlaced = new(0, 720, 576, 1, false, true, "", "", TopFieldFirst: true);
+    private static readonly Preset Enhanced = new(Target.Hd, Quality.Small, AudioMode.Passthrough, Denoise: Denoise.Strong, Superscale: true);
+    private static readonly MediaInfo Info = new(1, Interlaced, []);
+
+    private static string Filter(IReadOnlyList<string> args) => args[args.ToList().IndexOf("-vf") + 1];
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Denoising_comes_before_every_other_step(bool gpu)
+    {
+        var denoise = DenoiseFilter.For(Denoise.Strong, Interlaced, gpu);
+        var direct = Filter(FfmpegArguments.Convert("a", "b", Enhanced, Info, new Dictionary<int, double>(), denoise));
+        var decode = Filter(FfmpegArguments.DecodeRaw("a", Interlaced, denoise));
+        Assert.StartsWith(denoise!.Filter + ",bwdif,scale=", direct);
+        Assert.StartsWith(denoise.Filter + ",bwdif,fps=", decode);
+    }
+
+    [Fact]
+    public void Both_options_are_off_by_default()
+    {
+        Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false), (p.Denoise, p.Superscale)));
+        Assert.Null(DenoiseFilter.For(Denoise.Off, Interlaced, true));
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, null)]
+    [InlineData(1280, 720, null)]
+    [InlineData(960, 540, 2)]
+    [InlineData(640, 360, 2)]
+    [InlineData(320, 180, 4)]
+    public void Superscaling_is_used_only_when_the_picture_grows(int w, int h, int? scale)
+    {
+        var video = new VideoStream(0, w, h, 1, false, false, "bt709", "bt709");
+        Assert.Equal(scale, Superscaler.ScaleFor(Enhanced.Video!, video));
+        Assert.Null(Superscaler.ScaleFor(Enhanced.Video!, video with { Matrix = "bt2020nc", Transfer = "smpte2084" }));
+    }
+
+    [Theory]
+    [InlineData("bt709")]
+    [InlineData("smpte170m")]
+    public async Task Superscaled_video_keeps_picture_colours_length_and_sound(string matrix)
+    {
+        var scale = matrix == "bt709" ? "bt709" : "bt601";
+        var source = Make("Klein.mp4", "-f lavfi -i smptebars=s=320x180:r=30000/1001:d=0.3 -f lavfi -i sine=d=0.3 "
+            + $"-vf scale=out_color_matrix={scale}:out_range=tv,format=yuv420p,setparams=colorspace={matrix} -crf 10 -c:a aac");
+        var watch = Stopwatch.StartNew();
+        var result = await _converter.ConvertAsync(source, 1, Enhanced with { Denoise = Denoise.Off });
+        log.WriteLine($"{watch.Elapsed.TotalSeconds:0.0} s");
+
+        var info = await _converter.ProbeAsync(result);
+        Assert.Equal((1280, 720, 1.0, "bt709", "30000/1001"),
+            (info.Video!.Width, info.Video.Height, info.Video.PixelAspect, info.Video.Matrix, info.Video.FrameRate));
+        Assert.Contains("frame=    9 ", Run("-i", result, "-map", "0:v", "-f", "null", "-"));
+        Assert.Equal(Md5(source), Md5(result));
+
+        // Mitte jedes Farbbalkens vergleichen. Eine verwechselte Farbmatrix läge um 15 und mehr Stufen daneben.
+        byte[] before = Bars(source, scale), after = Bars(result, "bt709");
+        log.WriteLine($"{string.Join(' ', before)}\n{string.Join(' ', after)}");
+        Assert.All(before.Zip(after), pair => Assert.InRange(Math.Abs(pair.First - pair.Second), 0, 6));
+    }
+
+    private static byte[] Bars(string file, string matrix)
+    {
+        var target = file + ".rgb";
+        Run("-i", file, "-frames:v", "1", "-vf",
+            $"scale=320:180:in_color_matrix={matrix}:flags=area+accurate_rnd+full_chroma_int,format=rgb24", "-f", "rawvideo", "file:" + target);
+        var pixels = File.ReadAllBytes(target);
+        return Enumerable.Range(0, 7).SelectMany(bar => pixels.Skip((60 * 320 + bar * 46 + 22) * 3).Take(3)).ToArray();
+    }
+
+    private static string Md5(string file)
+    {
+        var target = file + ".md5";
+        Run("-i", file, "-map", "0:a", "-c", "copy", "-f", "md5", "file:" + target);
+        return File.ReadAllText(target);
+    }
+
+    [Fact]
+    public async Task Denoised_video_is_closer_to_the_clean_original()
+    {
+        var reference = Make("sauber.mp4", "-f lavfi -i testsrc=s=1280x720:d=0.2:r=25 -vf gblur=8 -pix_fmt yuv420p -crf 5");
+        var noisy = Path.Combine(_folder, "rauschen.mp4");
+        Run("-i", reference, "-vf", "noise=alls=10:allf=t", "-crf", "5", noisy);
+        var plain = new Preset(Target.Hd, Quality.Big, AudioMode.Passthrough);
+        var off = Psnr(await _converter.ConvertAsync(noisy, 1, plain), reference);
+        var light = Psnr(await _converter.ConvertAsync(noisy, 2, plain with { Denoise = Denoise.Light }), reference);
+        var strong = Psnr(await _converter.ConvertAsync(noisy, 3, plain with { Denoise = Denoise.Strong }), reference);
+        log.WriteLine($"aus {off}, leicht {light}, stark {strong}");
+        Assert.True(light > off + 1 && strong > light, "Entrauschen verbessert das Bild nicht");
+    }
+
+    private static double Psnr(string a, string b) => double.Parse(
+        Regex.Match(Run("-i", a, "-i", b, "-lavfi", "psnr", "-f", "null", "-"), @"average:([\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task Interlaced_and_rotated_sources_work_with_both_options()
+    {
+        var dv = Make("dv.mkv", "-f lavfi -i testsrc2=s=180x144:r=50:d=0.24 -vf tinterlace=interleave_top,setsar=16/15,setfield=tff -c:v mpeg2video -flags +ildct+ilme -b:v 4M");
+        var info = await _converter.ProbeAsync(dv);
+        Assert.True(info.Video!.Interlaced);
+        var result = (await _converter.ProbeAsync(await _converter.ConvertAsync(dv, 1, Enhanced))).Video!;
+        Assert.Equal((960, 720, 1.0, "50/1"), (result.Width, result.Height, result.PixelAspect, result.FrameRate));
+
+        var flat = Make("flach.mp4", "-f lavfi -i testsrc2=s=320x180:r=25:d=0.12");
+        var tall = Path.Combine(_folder, "hoch.mp4");
+        Run("-display_rotation 90", "-i", flat, "-c", "copy", tall);
+        result = (await _converter.ProbeAsync(await _converter.ConvertAsync(tall, 1, Enhanced))).Video!;
+        Assert.Equal((404, 720), (result.Width, result.Height));
+    }
+
+    [Fact]
+    public async Task Cancelling_superscaling_stops_quickly_and_leaves_nothing_behind()
+    {
+        var source = Make("lang.mp4", "-f lavfi -i testsrc2=s=320x180:r=25:d=20");
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _converter.ConvertAsync(source, 1, Enhanced, null, cancel.Token).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal([source], Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public async Task Failing_ffmpeg_during_superscaling_is_reported()
+    {
+        var source = Make("kaputt.mp4", "-f lavfi -i testsrc2=s=320x180:r=25:d=0.2");
+        var bytes = File.ReadAllBytes(source);
+        var mdat = bytes.AsSpan().IndexOf("mdat"u8);
+        bytes.AsSpan(mdat + 4, 2000).Clear();
+        File.WriteAllBytes(source, bytes);
+        await Assert.ThrowsAsync<ConversionException>(() => _converter.ConvertAsync(source, 1, Enhanced).WaitAsync(TimeSpan.FromSeconds(60)));
+    }
+
+    [Fact]
+    public void Reports_which_device_enlarges_the_picture()
+    {
+        using var scaler = new Superscaler(2, allowCpu: true);
+        log.WriteLine(scaler.Device);
+    }
+}

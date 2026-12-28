@@ -21,6 +21,9 @@ Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_
 - Video wird immer MP4 mit H.264. Breiter als 16:9: Die Breite ist fest. Schmaler: Die Höhe ist fest. Pixel sind immer 1:1, kleinere Videos werden hochskaliert.
 - Tonspuren: Passthrough lässt sie unverändert. AAC Stereo (160 kbit/s) normalisiert jede Spur auf einen Spitzenpegel von −3 dBFS. Tonformate, die nicht in MP4 passen, vor allem PCM, werden auch bei Passthrough zu AAC.
 - Reine Audiodateien und das Ziel „Nur Audio“ ergeben MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS. Bei mehreren Tonspuren zählt die erste.
+- Denoising (aus, leicht, stark) läuft immer als erster Schritt am unveränderten Original. Es nutzt den FFmpeg-Filter nlmeans, auf der Grafikkarte über Vulkan, sonst deutlich langsamer auf der CPU.
+- Superscaling vergrößert kleinere Videos mit Real-ESRGAN statt mit Lanczos. Es braucht eine Grafikkarte mit DirectX 12. Bei HDR und BT.2020 oder wenn das Bild nicht wächst, bleibt es bei Lanczos.
+- Denoising und Superscaling sind in jedem Preset einzeln zuschaltbar und standardmäßig aus.
 - HDR-Videos behalten ihre Farbkennung, werden aber nicht in SDR umgerechnet.
 
 ## Bauen
@@ -37,3 +40,5 @@ dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:Publ
 ## Lizenz
 
 Der Code steht unter der MIT-Lizenz. Das beigelegte FFmpeg ist ein eigenes Programm unter der GPL, siehe `ffmpeg/LICENSE.txt` im Paket. Es stammt von [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), der Quellcode von [ffmpeg.org](https://ffmpeg.org).
+
+Die Modelle für das Superscaling stammen aus [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (realesr-general-wdn-x4v3, BSD-3-Clause), siehe `LICENSE-Real-ESRGAN.txt`. `tools/build_realesrgan_onnx.py` erzeugt sie neu. Gerechnet wird mit ONNX Runtime (MIT) und DirectML von Microsoft.
