@@ -5,7 +5,7 @@ namespace PhrFastConvert.Core;
 
 public sealed record VideoStream(
     int Index, int Width, int Height, double PixelAspect, bool Rotated, bool Interlaced,
-    string Matrix, string Transfer, bool TopFieldFirst = true, string FrameRate = "25/1")
+    string Matrix, string Transfer, bool TopFieldFirst = true, string FrameRate = "25/1", string PixelFormat = "")
 {
     /// <summary>Größe in quadratischen Pixeln, Drehung eingerechnet.</summary>
     public (int Width, int Height) DisplaySize
@@ -30,8 +30,20 @@ public sealed record VideoStream(
 
 public sealed record AudioStream(int Index, string Codec, int SampleRate);
 
-public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IReadOnlyList<AudioStream> Audio)
+public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IReadOnlyList<AudioStream> Audio, bool IsImage = false)
 {
+    /// <summary>
+    /// Ergänzt Einzelbilder um Angaben, die erst im Bild selbst stehen: die Drehung (Fotos vom Handy) und bei GIF,
+    /// ob es überhaupt ein Einzelbild ist.
+    /// </summary>
+    /// <param name="framesJson">Ausgabe von ffprobe -show_frames.</param>
+    public MediaInfo WithFrames(string framesJson)
+    {
+        using var doc = JsonDocument.Parse(framesJson);
+        if (Video is null || !doc.RootElement.TryGetProperty("frames", out var frames) || frames.GetArrayLength() == 0) return this;
+        return this with { Video = Video with { Rotated = IsRotated(frames[0]) }, IsImage = frames.GetArrayLength() == 1 };
+    }
+
     /// <summary>Liest die JSON-Ausgabe von ffprobe (-show_format -show_streams).</summary>
     public static MediaInfo Parse(string json)
     {
@@ -52,7 +64,7 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
                 duration = Math.Max(duration, Number(Text(s, "duration")));
                 switch (Text(s, "codec_type"))
                 {
-                    case "video" when video is null && !isStillImage && !IsCoverArt(s):
+                    case "video" when video is null && !IsCoverArt(s):
                         video = ParseVideo(s);
                         break;
                     case "audio" when Text(s, "codec_name") is { Length: > 0 } codec:
@@ -61,7 +73,7 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
                 }
             }
         }
-        return new(duration, video, audio);
+        return new(duration, video, audio, isStillImage);
     }
 
     private static VideoStream? ParseVideo(JsonElement s)
@@ -69,19 +81,24 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
         int width = (int)Number(Text(s, "width")), height = (int)Number(Text(s, "height"));
         if (width <= 0 || height <= 0) return null;
 
-        var rotation = 0.0;
-        if (s.TryGetProperty("side_data_list", out var sideData))
-            foreach (var d in sideData.EnumerateArray())
-                if (Text(d, "rotation") is { Length: > 0 } r) rotation = Number(r);
-
         return new(
             s.GetProperty("index").GetInt32(), width, height,
             ParseRatio(Text(s, "sample_aspect_ratio")),
-            Math.Abs(Math.Round(rotation / 90) % 2) == 1,
+            IsRotated(s),
             Text(s, "field_order") is "tt" or "bb" or "tb" or "bt",
             Text(s, "color_space"), Text(s, "color_transfer"),
             Text(s, "field_order") is not ("bb" or "tb"),
-            PickRate(Text(s, "r_frame_rate"), Text(s, "avg_frame_rate")));
+            PickRate(Text(s, "r_frame_rate"), Text(s, "avg_frame_rate")),
+            Text(s, "pix_fmt"));
+    }
+
+    private static bool IsRotated(JsonElement e)
+    {
+        var rotation = 0.0;
+        if (e.TryGetProperty("side_data_list", out var sideData))
+            foreach (var d in sideData.EnumerateArray())
+                if (Text(d, "rotation") is { Length: > 0 } r) rotation = Number(r);
+        return Math.Abs(Math.Round(rotation / 90) % 2) == 1;
     }
 
     // r_frame_rate ist bei normalen Dateien exakt, bei variabler Bildrate aber oft unsinnig hoch. Dann zählt der Durchschnitt.

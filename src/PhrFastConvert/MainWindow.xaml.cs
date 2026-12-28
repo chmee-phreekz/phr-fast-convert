@@ -70,7 +70,7 @@ public partial class MainWindow : Window
         {
             Multiselect = true,
             Title = $"Dateien für {slot.Preset.DisplayName} wählen",
-            Filter = "Video und Audio|*.mp4;*.mov;*.mkv;*.mxf;*.avi;*.m4v;*.webm;*.mts;*.m2ts;*.mpg;*.wmv;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.aif;*.aiff;*.ogg|Alle Dateien|*.*",
+            Filter = "Video, Audio und Bilder|*.mp4;*.mov;*.mkv;*.mxf;*.avi;*.m4v;*.webm;*.mts;*.m2ts;*.mpg;*.wmv;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.aif;*.aiff;*.ogg;*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.webp;*.bmp;*.gif|Alle Dateien|*.*",
         };
         if (dialog.ShowDialog(this) == true) _model.Add(slot, dialog.FileNames);
     }

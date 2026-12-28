@@ -35,6 +35,24 @@ public static class FfmpegArguments
         "-f", "null", "-",
     ];
 
+    private static readonly string[] Quiet = ["-hide_banner", "-nostdin", "-loglevel", "error"];
+
+    /// <summary>Einzelbild als rohes RGBA. FFmpeg dreht Fotos dabei nach ihrer EXIF-Angabe.</summary>
+    public static IReadOnlyList<string> DecodeImage(string source, bool deep) =>
+        [.. Quiet, "-i", FileUrl(source), "-map", "0:v:0", "-frames:v", "1",
+            "-vf", "scale=flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp", "-pix_fmt", deep ? "rgba64le" : "rgba", "-f", "rawvideo", "pipe:1"];
+
+    /// <summary>Winziger Ausschnitt als PNG. Darin steckt das Farbprofil des Originals.</summary>
+    public static IReadOnlyList<string> ExtractProfile(string source) =>
+        [.. Quiet, "-i", FileUrl(source), "-map", "0:v:0", "-frames:v", "1", "-vf", "crop=1:1:0:0:exact=1", "-c:v", "png", "-f", "image2pipe", "pipe:1"];
+
+    public static IReadOnlyList<string> EncodePng(RawImage image, bool transparent) =>
+        [.. Quiet, "-f", "rawvideo", "-pix_fmt", image.Deep ? "rgba64le" : "rgba", "-s", $"{image.Width}x{image.Height}", "-i", "pipe:0",
+            "-frames:v", "1", "-c:v", "png", "-pred", "mixed", "-pix_fmt", (image.Deep, transparent) switch
+            {
+                (true, true) => "rgba64be", (true, false) => "rgb48be", (false, true) => "rgba", _ => "rgb24",
+            }, "-f", "image2pipe", "pipe:1"];
+
     /// <summary>Erster Teil beim Superscaling: Original entrauschen, Halbbilder auflösen, als rohes RGB ausgeben.</summary>
     public static IReadOnlyList<string> DecodeRaw(string source, VideoStream video, DenoiseFilter? denoise, string rate)
     {

@@ -1,4 +1,4 @@
-Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
+Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
 
 ![Oberfläche](https://raw.githubusercontent.com/chmee-phreekz/phr-fast-convert/main/docs/oberflaeche.png)
 
@@ -7,6 +7,7 @@ Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstell
 **Kann:**
 - MP4 mit H.264 in UHD, FHD, 1600 × 900 oder HD, je drei Bitraten, konstante Bildrate
 - Ton unverändert oder als AAC Stereo, normalisiert auf −3 dBFS; reine Audiodateien als MP3
+- Bilder als PNG nach denselben Größenregeln, mit Transparenz
 - Denoising und Superscaling, pro Preset zuschaltbar. Superscaling braucht eine Grafikkarte mit DirectX 12.
 - Konvertieren per Kommandozeile: `phr-fast-convert-cli --preset 1 "C:\Videos\Interview.mov"`
 
