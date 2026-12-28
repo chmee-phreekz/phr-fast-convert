@@ -10,7 +10,7 @@ public static class FfmpegArguments
     private static readonly HashSet<string> Mp4AudioCodecs =
         ["aac", "ac3", "eac3", "mp3", "mp2", "alac", "dts", "opus", "flac"];
 
-    public static bool IsAudioOnly(Preset preset, MediaInfo info) => preset.Video is null || info.Video is null;
+    public static bool IsAudioOnly(Preset preset, MediaInfo info) => preset.IsAudioOnly || info.Video is null;
 
     public static bool CanCopy(AudioStream audio) => Mp4AudioCodecs.Contains(audio.Codec);
 
@@ -26,6 +26,14 @@ public static class FfmpegArguments
         aspect >= (double)target.Width / target.Height
             ? (target.Width, Even(target.Width / aspect))
             : (Even(target.Height * aspect), target.Height);
+
+    /// <summary>Größe der Zieldatei. „Original“ ändert nichts, H.264 braucht nur gerade Werte.</summary>
+    public static (int Width, int Height) OutputSize(Preset preset, VideoStream video, bool image = false)
+    {
+        if (preset.FixedSize is { } target) return FitSize(target, video.DisplayAspect);
+        var (w, h) = video.DisplaySize;
+        return image ? (w, h) : (Math.Max(2, w / 2 * 2), Math.Max(2, h / 2 * 2));
+    }
 
     public static IReadOnlyList<string> MeasurePeak(string source, AudioStream audio) =>
     [
@@ -95,7 +103,7 @@ public static class FfmpegArguments
 
         if (!audioOnly)
         {
-            var rate = preset.VideoMbits;
+            var rate = preset.MbitsFor(info.Video!);
             args.AddRange(["-map", raw is null ? $"0:{info.Video!.Index}" : "0:0", "-vf", VideoFilter(preset, info.Video!, denoise, raw), "-fps_mode", "cfr"]);
             args.AddRange(["-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-pix_fmt", "yuv420p"]);
             args.AddRange(["-b:v", $"{rate}M", "-maxrate", $"{rate * 3 / 2}M", "-bufsize", $"{rate * 2}M"]);
@@ -129,7 +137,7 @@ public static class FfmpegArguments
 
     private static string VideoFilter(Preset preset, VideoStream video, DenoiseFilter? denoise, RawPicture? raw)
     {
-        var (w, h) = FitSize(preset.Video!, video.DisplayAspect);
+        var (w, h) = OutputSize(preset, video);
         // Die Zieldatei hat immer eine konstante Bildrate, auch bei „Wie Original“.
         var fps = $"fps={FrameRates.Target(preset.FrameRate, video)}:start_time=0,";
         if (raw is not null) return $"{fps}scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv,setsar=1";

@@ -39,8 +39,9 @@ public sealed class Superscaler : IDisposable
     public string Device { get; }
 
     /// <summary>2 oder 4, oder null, wenn das Bild nicht wächst. HDR bleibt außen vor, weil das Netz nur 8-Bit-SDR kennt.</summary>
-    public static int? ScaleFor(VideoTarget target, VideoStream video)
+    public static int? ScaleFor(Preset preset, VideoStream video)
     {
+        if (!preset.Superscale || preset.FixedSize is not { } target) return null;
         var (w, h) = FfmpegArguments.FitSize(target, video.DisplayAspect);
         var (sourceW, sourceH) = video.DisplaySize;
         var growth = Math.Max((double)w / sourceW, (double)h / sourceH);

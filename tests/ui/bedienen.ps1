@@ -50,6 +50,9 @@ try {
     Click 'FHD small'; Set-Color '#FF8800'; Click 'Bildrate 25'
     Photo 'readme'
     Click 'Bildrate 50'
+    Click 'Ziel Wie Original'
+    Find 'Original small' | Out-Null
+    Photo 'original'
     Click 'Ziel UHD'
     Click 'Bitrate Big'
     Find 'UHD big' | Out-Null

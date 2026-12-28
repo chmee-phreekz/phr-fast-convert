@@ -58,6 +58,16 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal((1280, 720, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
     }
 
+    [Theory]
+    [InlineData("640x272", "", 640, 272)]
+    [InlineData("720x576", "-vf setsar=64/45", 1024, 576)]
+    public async Task Original_size_stays_and_pixels_become_square(string size, string filter, int width, int height)
+    {
+        var source = Make("original.mkv", $"{Picture(size)} {filter} -c:v mpeg4".Replace("  ", " "));
+        var (info, _, _) = await Run(source, new(Target.Original, Quality.Small, AudioMode.Aac));
+        Assert.Equal((width, height, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
+    }
+
     // Drei Sekunden: erst 30, dann 10 Bilder pro Sekunde. Die Zeitstempel sind also ungleichmäßig.
     private string MakeVariable() => Make("vfr.mkv",
         "-f lavfi -i testsrc2=s=320x180:d=3:r=30 -vf select='lt(t,1)+not(mod(n,3))' -fps_mode vfr -c:v mpeg4");

@@ -66,10 +66,10 @@
             <StackPanel DataContext="{Binding Open}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="272" />
+                        <ColumnDefinition Width="232" />
                         <ColumnDefinition />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,32,0">
+                    <StackPanel Margin="0,0,24,0">
                         <TextBlock Style="{StaticResource Heading}" Text="{Binding Label, StringFormat=Name von {0}}" />
                         <Grid Height="54">
                             <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="24" FontSize="17" Padding="10,0"

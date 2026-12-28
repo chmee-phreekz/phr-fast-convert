@@ -75,8 +75,8 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     public void Superscaling_is_used_only_when_the_picture_grows(int w, int h, int? scale)
     {
         var video = new VideoStream(0, w, h, 1, false, false, "bt709", "bt709");
-        Assert.Equal(scale, Superscaler.ScaleFor(Enhanced.Video!, video));
-        Assert.Null(Superscaler.ScaleFor(Enhanced.Video!, video with { Matrix = "bt2020nc", Transfer = "smpte2084" }));
+        Assert.Equal(scale, Superscaler.ScaleFor(Enhanced, video));
+        Assert.Null(Superscaler.ScaleFor(Enhanced, video with { Matrix = "bt2020nc", Transfer = "smpte2084" }));
     }
 
     [Theory]
