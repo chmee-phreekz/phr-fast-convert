@@ -1,52 +1,60 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace PhrFastConvert.Core;
 
-public enum Target { Original, Uhd, Fhd, P900, Hd, AudioOnly }
 public enum Quality { Big, Normal, Small }
 public enum AudioMode { Passthrough, Aac }
 public enum Denoise { Off, Light, Strong }
 
-/// <summary>Zielgröße und Bitraten (Mbit/s) in der Reihenfolge Big, Normal, Small.</summary>
-public sealed record VideoTarget(string Name, int Width, int Height, int[] Mbits);
+/// <summary>Ziel eines Presets: eines der beiden besonderen Ziele oder der Name einer Größe aus <see cref="SizeConfig"/>.</summary>
+public static class Targets
+{
+    public const string Original = "Original", AudioOnly = "AudioOnly";
+    /// <summary>Namen der eingebauten Größen.</summary>
+    public const string Uhd = "UHD", Fhd = "FHD", P900 = "900p", Hd = "HD";
+}
+
+/// <summary>Zielgröße und Bitraten in Mbit/s.</summary>
+public sealed record VideoTarget(string Name, int Width, int Height, double Big, double Normal, double Small)
+{
+    public double Mbits(Quality quality) => quality switch { Quality.Big => Big, Quality.Normal => Normal, _ => Small };
+}
 
 // Denoise und Superscale sind zuschaltbar und standardmäßig aus.
 public sealed record Preset(
-    Target Target, Quality Quality, AudioMode Audio, string Name = "",
+    string Target, Quality Quality, AudioMode Audio, string Name = "",
     Denoise Denoise = Denoise.Off, bool Superscale = false, string Color = Preset.DefaultColor,
     FrameRate FrameRate = FrameRate.Original)
 {
     public const string DefaultColor = "#454A4C";
 
-    public static readonly IReadOnlyDictionary<Target, VideoTarget> VideoTargets = new Dictionary<Target, VideoTarget>
-    {
-        [Target.Uhd] = new("UHD", 3840, 2160, [40, 30, 20]),
-        [Target.Fhd] = new("FHD", 1920, 1080, [25, 14, 8]),
-        [Target.P900] = new("900p", 1600, 900, [20, 12, 7]),
-        [Target.Hd] = new("HD", 1280, 720, [10, 7, 5]),
-    };
+    [JsonIgnore] public SizeConfig Config { get; init; } = SizeConfig.Standard;
 
     public static IReadOnlyList<Preset> Defaults { get; } =
     [
-        new(Target.Fhd, Quality.Small, AudioMode.Aac),
-        new(Target.Fhd, Quality.Big, AudioMode.Passthrough),
-        new(Target.Uhd, Quality.Normal, AudioMode.Aac),
-        new(Target.Hd, Quality.Small, AudioMode.Aac),
-        new(Target.AudioOnly, Quality.Normal, AudioMode.Aac),
+        new(Targets.Fhd, Quality.Small, AudioMode.Aac),
+        new(Targets.Fhd, Quality.Big, AudioMode.Passthrough),
+        new(Targets.Uhd, Quality.Normal, AudioMode.Aac),
+        new(Targets.Hd, Quality.Small, AudioMode.Aac),
+        new(Targets.AudioOnly, Quality.Normal, AudioMode.Aac),
+        new(Targets.Original, Quality.Small, AudioMode.Aac),
     ];
 
-    [JsonIgnore] public bool IsAudioOnly => Target == Target.AudioOnly;
+    [JsonIgnore] public bool IsAudioOnly => Target == Targets.AudioOnly;
     /// <summary>Feste Zielgröße. Fehlt bei „Original“ und „Nur Audio“.</summary>
-    [JsonIgnore] public VideoTarget? FixedSize => VideoTargets.GetValueOrDefault(Target);
-    [JsonIgnore] public string AutoName => IsAudioOnly ? "Audio MP3" : $"{FixedSize?.Name ?? "Original"} {Quality.ToString().ToLowerInvariant()}";
+    [JsonIgnore] public VideoTarget? FixedSize => Config.Find(Target);
+    /// <summary>Die Größe wurde aus der Config-Datei entfernt oder umbenannt.</summary>
+    [JsonIgnore] public bool SizeIsMissing => FixedSize is null && Target is not (Targets.Original or Targets.AudioOnly);
+    [JsonIgnore] public string AutoName => IsAudioOnly ? "Audio MP3" : $"{Target} {Quality.ToString().ToLowerInvariant()}";
 
     /// <summary>Bitrate in Mbit/s. Bei „Original“ zählt die Stufe, deren Größe dem Video am nächsten kommt.</summary>
-    public int MbitsFor(VideoStream video)
+    public double MbitsFor(VideoStream video)
     {
         var (w, h) = video.DisplaySize;
         // Breite des 16:9-Rahmens, in den das Bild passt. Hochformat zählt wie Querformat.
         var width = Math.Max(Math.Max(w, h), Math.Min(w, h) * 16.0 / 9);
-        return (FixedSize ?? VideoTargets.Values.MinBy(t => Math.Abs(t.Width - width))!).Mbits[(int)Quality];
+        return (FixedSize ?? Config.Sizes.MinBy(t => Math.Abs(t.Width - width))!).Mbits(Quality);
     }
 
     /// <summary>Bitrate für die Anzeige, bei „Original“ als Spanne.</summary>
@@ -54,9 +62,10 @@ public sealed record Preset(
     {
         get
         {
-            if (FixedSize is { } size) return $"{size.Mbits[(int)Quality]} Mbit/s";
-            var all = VideoTargets.Values.Select(t => t.Mbits[(int)Quality]).ToArray();
-            return $"{all.Min()}–{all.Max()} Mbit/s";
+            if (FixedSize is { } size) return $"{Text(size.Mbits(Quality))} Mbit/s";
+            var all = Config.Sizes.Select(t => t.Mbits(Quality)).ToArray();
+            return $"{Text(all.Min())}–{Text(all.Max())} Mbit/s";
+            static string Text(double mbits) => mbits.ToString("0.###", CultureInfo.CurrentCulture);
         }
     }
 
@@ -65,6 +74,7 @@ public sealed record Preset(
     {
         get
         {
+            if (SizeIsMissing) return ["Größe fehlt in", SizeConfig.FileName];
             if (IsAudioOnly) return ["MP3 192 kbit/s", "normalisiert"];
             var size = FixedSize is { } s ? $"{s.Width}x{s.Height}" : "Originalgröße";
             var fps = FrameRate == FrameRate.Original ? "Original-fps" : FrameRates.Name(FrameRate) + "fps";

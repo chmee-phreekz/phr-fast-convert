@@ -106,7 +106,7 @@ public static class FfmpegArguments
             var rate = preset.MbitsFor(info.Video!);
             args.AddRange(["-map", raw is null ? $"0:{info.Video!.Index}" : "0:0", "-vf", VideoFilter(preset, info.Video!, denoise, raw), "-fps_mode", "cfr"]);
             args.AddRange(["-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-pix_fmt", "yuv420p"]);
-            args.AddRange(["-b:v", $"{rate}M", "-maxrate", $"{rate * 3 / 2}M", "-bufsize", $"{rate * 2}M"]);
+            args.AddRange(["-b:v", Kbits(rate), "-maxrate", Kbits(rate * 1.5), "-bufsize", Kbits(rate * 2)]);
             if (ConvertsToBt709(info.Video!))
                 args.AddRange(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]);
         }
@@ -165,6 +165,8 @@ public static class FfmpegArguments
 
     private static string Gain(double peakDb) =>
         (double.IsFinite(peakDb) ? PeakTargetDb - peakDb : 0).ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static string Kbits(double mbits) => ((long)Math.Round(mbits * 1000)).ToString(CultureInfo.InvariantCulture) + "k";
 
     private static int Even(double value) => Math.Max(2, (int)Math.Round(value / 2) * 2);
 

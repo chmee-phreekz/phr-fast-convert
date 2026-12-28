@@ -2,16 +2,17 @@
 
 # phr-fast-convert
 
-Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
+Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit sechs frei einstellbaren Presets konvertiert.
 
-![Oberfläche mit fünf farbigen Presets und den Einstellungen für Preset 1](docs/oberflaeche.png)
+![Oberfläche mit sechs farbigen Presets und den Einstellungen für Preset 1](docs/oberflaeche.png)
 
 ## Benutzen
 
-1. Ein Quadrat anklicken und Ziel, Bildrate, Bitrate, Tonspuren, Denoising, Superscaling und Farbe einstellen. Die App merkt sich alles.
+1. Ein Quadrat anklicken, Name, Auflösung, fps, Bitrate, Farbe, Audio, Denoising und Superscale einstellen und „Preset speichern“ klicken. Ohne Speichern verfallen die Änderungen.
 2. Dateien oder einen Ordner auf das Quadrat ziehen. Bei einem Ordner zählen nur die Dateien direkt darin.
 
 Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_P1_202612282130.mp4`. Vorhandene Dateien werden nie überschrieben.
+Während des Konvertierens zeigt die App für jede Datei die geschätzte Restzeit und Gesamtzeit.
 
 ## Kommandozeile
 
@@ -26,6 +27,24 @@ phr-fast-convert --list
 Die Pfade der neuen Dateien stehen in der Standardausgabe, Fortschritt und Fehler in der Fehlerausgabe. Rückgabewert: 0 = alles fertig, 1 = mindestens eine Datei fehlgeschlagen, 2 = falscher Aufruf, 130 = abgebrochen.
 
 Vor Windows 11 24H2 blitzt beim Doppelklick auf die App kurz ein schwarzes Konsolenfenster auf. Das ist harmlos.
+
+## Größen und Bitraten ändern
+
+Die Größen und Bitraten der Auswahllisten stehen in `%AppData%\phr-fast-convert\config.json`. Die App legt die Datei beim ersten Start an, sie lässt sich mit jedem Texteditor ändern:
+
+```
+{
+  "sizes": [
+    { "name": "FHD", "width": 1920, "height": 1080, "big": 25, "normal": 14, "small": 8 },
+    { "name": "QHD", "width": 2560, "height": 1440, "big": 30, "normal": 18, "small": 10.5 }
+  ]
+}
+```
+
+- `big`, `normal` und `small` sind Mbit/s. Kommazahlen brauchen einen Punkt. `width` und `height` müssen gerade sein.
+- Änderungen gelten nach dem nächsten Start, auch für die Kommandozeile.
+- Ist die Datei fehlerhaft, gelten die eingebauten Werte aus der Tabelle unten, und oben im Fenster steht ein Hinweis. Die Datei bleibt dabei unverändert. Wird sie gelöscht, entsteht sie neu.
+- Fehlt eine Größe, die ein Preset noch benutzt, zeigt sein Quadrat „Größe fehlt in config.json“. Es konvertiert dann keine Videos und Bilder, bis eine andere Größe gewählt ist.
 
 ## Regeln
 

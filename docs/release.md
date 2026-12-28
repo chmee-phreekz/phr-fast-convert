@@ -1,4 +1,4 @@
-Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
+Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit sechs frei einstellbaren Presets konvertiert.
 
 ![Oberfläche](https://raw.githubusercontent.com/chmee-phreekz/phr-fast-convert/main/docs/oberflaeche.png)
 

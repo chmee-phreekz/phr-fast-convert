@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 
@@ -9,7 +10,7 @@ public sealed class UsageException(string message) : Exception(message);
 /// <param name="output">Bekommt nur die Pfade der neuen Dateien, damit Skripte sie weiterverwenden können.</param>
 /// <param name="messages">Bekommt Fortschritt und Fehler.</param>
 public sealed class CommandLine(
-    PresetStore store, Converter? converter, TextWriter output, TextWriter messages, bool showProgress)
+    PresetStore store, Converter? converter, TextWriter output, TextWriter messages, bool showProgress, string configError = "")
 {
     public const int Ok = 0, Failed = 1, WrongUsage = 2, Cancelled = 130;
 
@@ -19,7 +20,7 @@ public sealed class CommandLine(
           phr-fast-convert --preset <Nummer oder Name> <Datei> [<Datei> ...]
           phr-fast-convert --list
 
-          -p, --preset   Preset 1 bis 5 oder sein Name, so wie in der App eingestellt
+          -p, --preset   Preset 1 bis 6 oder sein Name, so wie in der App eingestellt
           -l, --list     zeigt alle Presets
           -h, --help     zeigt diese Hilfe
           --version      zeigt die Version
@@ -54,6 +55,7 @@ public sealed class CommandLine(
             }
             if (wanted is null) throw new UsageException("Es fehlt das Preset, zum Beispiel --preset 1.");
             if (files.Count == 0) throw new UsageException("Es fehlt die Datei.");
+            WarnAboutConfig();
             var slot = FindSlot(wanted);
             return await ConvertAllAsync(slot, files, cancel);
         }
@@ -120,8 +122,14 @@ public sealed class CommandLine(
         };
     }
 
+    private void WarnAboutConfig()
+    {
+        if (configError.Length > 0) messages.WriteLine(configError);
+    }
+
     private int ListPresets()
     {
+        WarnAboutConfig();
         var presets = store.Load();
         for (var i = 0; i < presets.Count; i++)
             output.WriteLine($"{i + 1}  {presets[i].DisplayName,-24}  {string.Join(" ", presets[i].Summary)}");
@@ -150,16 +158,20 @@ public sealed class CommandLine(
     /// <summary>Eine Zeile, die sich selbst überschreibt.</summary>
     private sealed class ProgressLine(TextWriter writer, string file) : IProgress<double>
     {
-        private int _percent = -1, _length;
+        private readonly Stopwatch _time = Stopwatch.StartNew();
+        private readonly TimeEstimate _estimate = new();
+        private string _last = "";
+        private int _length;
 
         public void Report(double value)
         {
-            var percent = (int)(value * 100);
-            if (percent == _percent) return;
-            _percent = percent;
-            var text = $"{file}: {percent} %";
-            _length = text.Length;
-            writer.Write("\r" + text);
+            _estimate.Report(value, _time.Elapsed);
+            var text = $"{file}: {_estimate.Describe(value, _time.Elapsed)}";
+            if (text == _last) return;
+            _last = text;
+            // Ein kürzerer Text muss den Rest des längeren überschreiben.
+            _length = Math.Max(_length, text.Length);
+            writer.Write("\r" + text.PadRight(_length));
         }
 
         public void Clear() => writer.Write("\r" + new string(' ', _length) + "\r");

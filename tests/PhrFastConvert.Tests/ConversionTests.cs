@@ -42,7 +42,7 @@ public sealed class ConversionTests : IDisposable
     public async Task Prores_with_two_quiet_pcm_tracks_becomes_normalised_mp4()
     {
         var source = Make("Interview.mov", $"{Picture("640x360")} {Tone} -map 0 -map 1 -map 1 -c:v prores_ks -c:a pcm_s16le -filter:a:1 volume=-20dB");
-        var (info, peaks, path) = await Run(source, new(Target.Hd, Quality.Small, AudioMode.Aac));
+        var (info, peaks, path) = await Run(source, new(Targets.Hd, Quality.Small, AudioMode.Aac));
         Assert.Equal(".mp4", Path.GetExtension(path));
         Assert.Equal((1280, 720, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
         Assert.Equal("bt709", info.Video.Matrix);
@@ -54,7 +54,7 @@ public sealed class ConversionTests : IDisposable
     public async Task Anamorphic_source_gets_square_pixels()
     {
         var source = Make("dv.mkv", $"{Picture("720x576")} -vf setsar=64/45 -c:v mpeg4");
-        var (info, _, _) = await Run(source, new(Target.Hd, Quality.Small, AudioMode.Aac));
+        var (info, _, _) = await Run(source, new(Targets.Hd, Quality.Small, AudioMode.Aac));
         Assert.Equal((1280, 720, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
     }
 
@@ -64,7 +64,7 @@ public sealed class ConversionTests : IDisposable
     public async Task Original_size_stays_and_pixels_become_square(string size, string filter, int width, int height)
     {
         var source = Make("original.mkv", $"{Picture(size)} {filter} -c:v mpeg4".Replace("  ", " "));
-        var (info, _, _) = await Run(source, new(Target.Original, Quality.Small, AudioMode.Aac));
+        var (info, _, _) = await Run(source, new(Targets.Original, Quality.Small, AudioMode.Aac));
         Assert.Equal((width, height, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
     }
 
@@ -80,7 +80,7 @@ public sealed class ConversionTests : IDisposable
     {
         var source = MakeVariable();
         var video = (await _converter.ProbeAsync(source)).Video!;
-        var (info, _, path) = await Run(source, new(Target.Hd, Quality.Small, AudioMode.Aac, FrameRate: rate));
+        var (info, _, path) = await Run(source, new(Targets.Hd, Quality.Small, AudioMode.Aac, FrameRate: rate));
 
         var expected = FrameRates.Value(FrameRates.Target(rate, video));
         Assert.Equal(expected, FrameRates.Value(info.Video!.FrameRate), 2);
@@ -98,7 +98,7 @@ public sealed class ConversionTests : IDisposable
     [Fact]
     public async Task Passthrough_leaves_aac_untouched_and_replaces_pcm()
     {
-        var preset = new Preset(Target.Hd, Quality.Small, AudioMode.Passthrough);
+        var preset = new Preset(Targets.Hd, Quality.Small, AudioMode.Passthrough);
         var quiet = Make("a.mp4", $"{Picture("320x180")} {Tone} -af volume=-20dB -c:a aac");
         var before = await _converter.MeasurePeakAsync(quiet, (await _converter.ProbeAsync(quiet)).Audio[0]);
         var copied = await Run(quiet, preset);
@@ -137,7 +137,7 @@ public sealed class ConversionTests : IDisposable
         using var cancel = new CancellationTokenSource();
         var progress = new ImmediateProgress(_ => cancel.Cancel());
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => _converter.ConvertAsync(source, 1, new(Target.Uhd, Quality.Big, AudioMode.Aac), progress, cancel.Token));
+            () => _converter.ConvertAsync(source, 1, new(Targets.Uhd, Quality.Big, AudioMode.Aac), progress, cancel.Token));
         Assert.Equal([source], Directory.GetFiles(_folder));
     }
 

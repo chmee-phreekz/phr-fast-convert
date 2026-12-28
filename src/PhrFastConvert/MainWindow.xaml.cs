@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
-using Microsoft.Win32;
 using PhrFastConvert.Core;
 
 namespace PhrFastConvert;
@@ -16,7 +15,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _model = new(new PresetStore(PresetStore.DefaultPath), Converter.Locate(AppContext.BaseDirectory));
+        var config = SizeConfig.Load(SizeConfig.DefaultPath);
+        _model = new(config, new PresetStore(PresetStore.DefaultPath, config), Converter.Locate(AppContext.BaseDirectory));
         DataContext = _model;
         // Auf kleinen Bildschirmen wird gescrollt, statt über den Rand hinauszuwachsen.
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -24,7 +24,6 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => KeepOnScreen();
         Closing += (_, e) =>
         {
-            _model.SaveNow();
             if (_model.IsRunning && MessageBox.Show(this, "Es läuft noch eine Konvertierung. Abbrechen und beenden?", Title,
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 e.Cancel = true;
@@ -55,25 +54,11 @@ public partial class MainWindow : Window
 
     private void Preset_Click(object sender, RoutedEventArgs e) => _model.Toggle(Item<SlotViewModel>(sender));
 
-    private void Choice_Click(object sender, RoutedEventArgs e) => Item<Choice>(sender).Select();
-
-    private void Save_Click(object sender, RoutedEventArgs e) => _model.CloseSettings();
+    private void Save_Click(object sender, RoutedEventArgs e) => _model.SaveSettings();
 
     private void Hex_GotFocus(object sender, KeyboardFocusChangedEventArgs e) => ((TextBox)sender).SelectAll();
 
-    private void Hex_LostFocus(object sender, RoutedEventArgs e) => (((TextBox)sender).DataContext as SlotViewModel)?.ResetHexText();
-
-    private void Browse_Click(object sender, RoutedEventArgs e)
-    {
-        var slot = Item<SlotViewModel>(sender);
-        var dialog = new OpenFileDialog
-        {
-            Multiselect = true,
-            Title = $"Dateien für {slot.Preset.DisplayName} wählen",
-            Filter = "Video, Audio und Bilder|*.mp4;*.mov;*.mkv;*.mxf;*.avi;*.m4v;*.webm;*.mts;*.m2ts;*.mpg;*.wmv;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.aif;*.aiff;*.ogg;*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.webp;*.bmp;*.gif|Alle Dateien|*.*",
-        };
-        if (dialog.ShowDialog(this) == true) _model.Add(slot, dialog.FileNames);
-    }
+    private void Hex_LostFocus(object sender, RoutedEventArgs e) => _model.Editor.ResetHexText();
 
     private void Preset_DragOver(object sender, DragEventArgs e)
     {

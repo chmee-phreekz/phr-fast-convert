@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 using PhrFastConvert.Core;
@@ -19,34 +20,89 @@ public abstract class Observable : INotifyPropertyChanged
     }
 }
 
-public sealed record Choice(string Group, string Name, string Detail, bool IsSelected, Action Select)
+/// <summary>Eintrag einer Auswahlliste. Der Text kann sich ändern, etwa die Bitrate mit der Auflösung.</summary>
+public sealed class Option(object value, string label) : Observable
 {
-    /// <summary>Eindeutiger Name für Screenreader, etwa „Denoising Aus“.</summary>
-    public string SpokenName => $"{Group} {Name}";
+    private string _label = label;
+    public object Value => value;
+    public string Label { get => _label; set { if (_label != value) { _label = value; Changed(nameof(Label)); } } }
+    public override string ToString() => _label;
 }
 
-public sealed class SlotViewModel(int number, Preset preset, Action changed) : Observable
+/// <summary>Ein Quadrat. Es zeigt immer das gespeicherte Preset, und genau damit wird auch konvertiert.</summary>
+public sealed class SlotViewModel(int number, Preset preset) : Observable
 {
     private bool _isOpen, _isDropTarget;
-    private string _hexText = preset.Color;
+    private Preset _preset = preset;
 
     public int Number => number;
     public string Label => $"P{number}";
-    public Preset Preset { get; private set; } = preset;
+    public Preset Preset { get => _preset; set { _preset = value; Changed(); } }
 
     public bool IsOpen { get => _isOpen; set { _isOpen = value; Changed(); } }
     public bool IsDropTarget { get => _isDropTarget; set { if (_isDropTarget != value) { _isDropTarget = value; Changed(); } } }
     public bool IsHighlighted => _isOpen || _isDropTarget;
-
-    public string Name { get => Preset.Name; set => Set(Preset with { Name = value }); }
-    public bool HasNoName => Preset.Name.Length == 0;
-    public bool IsVideo => !Preset.IsAudioOnly;
-
     public string TextColor => HexColor.TextOn(Preset.Color);
+}
+
+/// <summary>Die Einstellungen des geöffneten Quadrats. Sie gelten erst nach dem Speichern.</summary>
+public sealed class EditorViewModel(SizeConfig config) : Observable
+{
+    private Preset _draft = Preset.Defaults[0];
+    private string _hexText = "", _label = "", _error = "";
+
+    public Preset Draft => _draft;
+    public string Heading => $"Name von {_label}";
+    public string Error { get => _error; set { _error = value; Changed(); } }
+    public bool HasError => _error.Length > 0;
+
+    public void Load(SlotViewModel slot)
+    {
+        _draft = slot.Preset;
+        _label = slot.Label;
+        _hexText = _draft.Color;
+        _error = "";
+        Refresh();
+    }
+
+    public IReadOnlyList<Option> TargetList { get; } =
+    [
+        new(Targets.Original, "Wie Original"),
+        .. config.Sizes.Select(s => new Option(s.Name, $"{s.Name}  {s.Width} × {s.Height}")),
+        new(Targets.AudioOnly, "Nur Audio (MP3)"),
+    ];
+
+    public IReadOnlyList<Option> Rates { get; } = Enum.GetValues<FrameRate>().Select(r => new Option(r, FrameRates.Name(r))).ToArray();
+    public IReadOnlyList<Option> Qualities { get; } = Enum.GetValues<Quality>().Select(q => new Option(q, q.ToString())).ToArray();
+    public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalisiert"), new(AudioMode.Passthrough, "Passthrough")];
+    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Aus"), new(Denoise.Light, "Leicht"), new(Denoise.Strong, "Stark")];
+    public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Aus"), new(true, "An")];
+
+    public string Name { get => _draft.Name; set => Set(_draft with { Name = value }); }
+    public bool HasNoName => _draft.Name.Length == 0;
+    /// <summary>Null kommt von der Auswahlliste, wenn die gespeicherte Größe nicht mehr in der Config-Datei steht.</summary>
+    public string? Target { get => _draft.Target; set { if (value is not null) Set(_draft with { Target = value }); } }
+    public FrameRate Rate { get => _draft.FrameRate; set => Set(_draft with { FrameRate = value }); }
+    public Quality Quality { get => _draft.Quality; set => Set(_draft with { Quality = value }); }
+    public AudioMode Audio { get => _draft.Audio; set => Set(_draft with { Audio = value }); }
+    public Denoise Denoise { get => _draft.Denoise; set => Set(_draft with { Denoise = value }); }
+    public bool Superscale { get => _draft.Superscale; set => Set(_draft with { Superscale = value }); }
+
+    public bool IsVideo => !_draft.IsAudioOnly;
+    /// <summary>Ohne feste Zielgröße gibt es nichts zu vergrößern.</summary>
+    public bool CanSuperscale => _draft.FixedSize is not null;
+
+    public string TargetInfo => _draft.IsAudioOnly
+        ? "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS."
+        : (_draft.FixedSize is { } v
+              ? $"Breiter als {v.Width} × {v.Height}: Die Breite ist fest. Schmaler: Die Höhe ist fest."
+              : "Die Auflösung bleibt, die Bitrate richtet sich nach ihr. Superscaling hat hier keine Wirkung.")
+          + " Pixel immer 1:1. Bilder werden PNG, ohne Denoising.";
+
     public bool HexIsValid => HexColor.TryNormalize(_hexText, out _);
 
     /// <summary>Farbe aus dem Colorpicker.</summary>
-    public string Color { get => Preset.Color; set { _hexText = value; SetColor(value); } }
+    public string Color { get => _draft.Color; set { _hexText = value; Set(_draft with { Color = value }); } }
 
     /// <summary>Text im Hex-Feld. Er bleibt beim Tippen unangetastet, auch wenn er noch keine Farbe ergibt.</summary>
     public string HexText
@@ -55,76 +111,27 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
         set
         {
             _hexText = value;
-            SetColor(HexColor.TryNormalize(value, out var hex) ? hex : Preset.Color);
+            Set(_draft with { Color = HexColor.TryNormalize(value, out var hex) ? hex : _draft.Color });
         }
     }
 
     public void ResetHexText()
     {
-        _hexText = Preset.Color;
+        _hexText = _draft.Color;
         Changed(nameof(HexText), nameof(HexIsValid));
     }
 
-    private void SetColor(string hex)
-    {
-        Preset = Preset with { Color = hex };
-        Changed(nameof(Preset), nameof(Color), nameof(TextColor), nameof(HexText), nameof(HexIsValid));
-        changed();
-    }
-
-    public IEnumerable<Choice> Targets => Enum.GetValues<Target>().Select(t =>
-    {
-        var (name, detail) = t switch
-        {
-            Target.Original => ("Wie Original", "Unverändert"),
-            Target.AudioOnly => ("Nur Audio", "MP3, 192 kbit/s"),
-            _ => (Preset.VideoTargets[t].Name, $"{Preset.VideoTargets[t].Width} × {Preset.VideoTargets[t].Height}"),
-        };
-        return Option("Ziel", name, detail, p => p with { Target = t });
-    });
-
-    public IEnumerable<Choice> Qualities => Enum.GetValues<Quality>().Select(q =>
-        Option("Bitrate", q.ToString(), (Preset with { Quality = q }).MbitsText, p => p with { Quality = q }));
-
-    public IEnumerable<Choice> Rates => Enum.GetValues<FrameRate>().Select(r =>
-        Option("Bildrate", FrameRates.Name(r), "", p => p with { FrameRate = r }));
-
-    public IEnumerable<Choice> AudioModes =>
-    [
-        Option("Ton", "Passthrough", "Unverändert", p => p with { Audio = AudioMode.Passthrough }),
-        Option("Ton", "AAC Stereo", "Normalisiert, 160 kbit/s", p => p with { Audio = AudioMode.Aac }),
-    ];
-
-    public IEnumerable<Choice> DenoiseLevels =>
-    [
-        Option("Denoising", "Aus", "", p => p with { Denoise = Denoise.Off }),
-        Option("Denoising", "Leicht", "", p => p with { Denoise = Denoise.Light }),
-        Option("Denoising", "Stark", "", p => p with { Denoise = Denoise.Strong }),
-    ];
-
-    public IEnumerable<Choice> SuperscaleModes =>
-    [
-        Option("Superscaling", "Aus", "", p => p with { Superscale = false }),
-        Option("Superscaling", "An", "", p => p with { Superscale = true }),
-    ];
-
-    public string Info => IsVideo
-        ? (Preset.FixedSize is { } v
-              ? $"Breiter als 16:9: Breite fest {v.Width}. Schmaler als 16:9: Höhe fest {v.Height}."
-              : "Die Auflösung bleibt, die Bitrate richtet sich nach ihr. Superscaling hat hier keine Wirkung.")
-          + " Pixel immer 1:1. Bilder werden PNG, ohne Denoising."
-          + (Preset.Audio == AudioMode.Passthrough ? " PCM-Ton wird zu AAC, weil MP4 ihn nicht zuverlässig abspielt." : "")
-        : "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS.";
-
-    // Die Änderung gilt immer für den aktuellen Stand. So geht nichts verloren, was sich seit dem Anzeigen geändert hat.
-    private Choice Option(string group, string name, string detail, Func<Preset, Preset> change) =>
-        new(group, name, detail, change(Preset) == Preset, () => Set(change(Preset)));
-
     private void Set(Preset next)
     {
-        Preset = next;
+        _draft = next;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        foreach (var option in Qualities)
+            option.Label = IsVideo ? $"{option.Value}  {(_draft with { Quality = (Quality)option.Value }).MbitsText}" : $"{option.Value}";
         Changed();
-        changed();
     }
 }
 
@@ -139,18 +146,22 @@ public sealed class JobViewModel(string source, int slot, Preset preset) : Obser
     public JobState State { get; private set; }
     public double Progress { get; private set; }
     private string _error = "";
+    private readonly Stopwatch _time = new();
+    private readonly TimeEstimate _estimate = new();
 
     public string Status => State switch
     {
         JobState.Waiting => "Wartet",
-        JobState.Running => Progress > 0 ? $"{Progress:P0}" : "Wird vorbereitet",
-        JobState.Done => "Fertig",
+        JobState.Running => Progress > 0 ? _estimate.Describe(Progress, _time.Elapsed) : "Wird vorbereitet",
+        JobState.Done => $"Fertig in {TimeEstimate.Text(_time.Elapsed)}",
         _ => _error,
     };
 
-    public void Start() { State = JobState.Running; Changed(); }
-    public void Report(double progress) { if (State == JobState.Running) { Progress = progress; Changed(); } }
-    public void Finish(string output) { State = JobState.Done; Progress = 1; FileName = Path.GetFileName(output); Changed(); }
+    public void Start() { State = JobState.Running; _time.Start(); Changed(); }
+    /// <summary>Lässt die Restzeit auch zwischen zwei Fortschrittsmeldungen weiterlaufen.</summary>
+    public void Tick() { if (State == JobState.Running) Changed(nameof(Status)); }
+    public void Report(double progress) { if (State == JobState.Running) { _estimate.Report(progress, _time.Elapsed); Progress = progress; Changed(); } }
+    public void Finish(string output) { State = JobState.Done; _time.Stop(); Progress = 1; FileName = Path.GetFileName(output); Changed(); }
     public void Fail(string error) { State = JobState.Failed; Progress = 0; _error = error; Changed(); }
 }
 
@@ -162,17 +173,23 @@ public sealed class MainViewModel : Observable
     private readonly Converter? _converter;
     private CancellationTokenSource? _cancel;
     private Task _work = Task.CompletedTask;
-    private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
-    public MainViewModel(PresetStore store, Converter? converter)
+    public MainViewModel(SizeConfig config, PresetStore store, Converter? converter)
     {
         _store = store;
+        Editor = new(config);
+        ConfigError = config.Error;
         _converter = converter;
-        Slots = store.Load().Select((p, i) => new SlotViewModel(i + 1, p, SaveSoon)).ToArray();
-        _saveTimer.Tick += (_, _) => SaveNow();
+        Slots = store.Load().Select((p, i) => new SlotViewModel(i + 1, p)).ToArray();
+        _clock.Tick += (_, _) => { foreach (var job in Jobs) job.Tick(); };
     }
 
     public IReadOnlyList<SlotViewModel> Slots { get; }
+    public EditorViewModel Editor { get; }
+    public string ConfigError { get; }
+    public bool HasConfigError => ConfigError.Length > 0;
+    public string ConfigPath => SizeConfig.DefaultPath;
     public ObservableCollection<JobViewModel> Jobs { get; } = [];
     public SlotViewModel? Open { get; private set; }
     public bool IsRunning => _cancel is not null;
@@ -180,28 +197,47 @@ public sealed class MainViewModel : Observable
     public bool ShowProgress => Open is null && Jobs.Count > 0;
     public string StopLabel => IsRunning ? "Abbrechen" : "Schließen";
 
-    private string _saveError = "";
-
     public string Summary
     {
         get
         {
             var failed = Jobs.Count(j => j.State == JobState.Failed);
             if (IsRunning) return $"Datei {Math.Min(Jobs.Count, Jobs.Count(j => j.State is JobState.Done or JobState.Failed) + 1)} von {Jobs.Count}";
-            return (failed == 0 ? "Alle Dateien liegen im Ordner der Originale." : $"{failed} von {Jobs.Count} Dateien fehlgeschlagen.") + _saveError;
+            return failed == 0 ? "Alle Dateien liegen im Ordner der Originale." : $"{failed} von {Jobs.Count} Dateien fehlgeschlagen.";
         }
     }
 
+    /// <summary>Öffnet oder schließt die Einstellungen. Nicht gespeicherte Änderungen verfallen.</summary>
     public void Toggle(SlotViewModel slot)
     {
         var next = Open == slot ? null : slot;
         if (Open is not null) Open.IsOpen = false;
         Open = next;
-        if (Open is not null) Open.IsOpen = true;
+        if (Open is not null)
+        {
+            Open.IsOpen = true;
+            Editor.Load(Open);
+        }
         Changed();
     }
 
-    public void CloseSettings()
+    public void SaveSettings()
+    {
+        if (Open is not { } slot) return;
+        try
+        {
+            _store.Save(Slots.Select(s => s == slot ? Editor.Draft : s.Preset));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Editor.Error = "Preset nicht gespeichert: " + e.Message;
+            return;
+        }
+        slot.Preset = Editor.Draft;
+        CloseSettings();
+    }
+
+    private void CloseSettings()
     {
         if (Open is not null) Toggle(Open);
     }
@@ -228,6 +264,7 @@ public sealed class MainViewModel : Observable
     private async Task RunAsync()
     {
         using var cancel = _cancel = new CancellationTokenSource();
+        _clock.Start();
         try
         {
             while (Jobs.FirstOrDefault(j => j.State == JobState.Waiting) is { } job)
@@ -246,7 +283,7 @@ public sealed class MainViewModel : Observable
             }
         }
         catch (OperationCanceledException) { }
-        finally { _cancel = null; }
+        finally { _cancel = null; _clock.Stop(); }
 
         Changed();
         if (!cancel.IsCancellationRequested && Jobs.All(j => j.State == JobState.Done)) _ = HideLaterAsync(Jobs.ToArray());
@@ -258,20 +295,5 @@ public sealed class MainViewModel : Observable
         if (IsRunning || !Jobs.SequenceEqual(finished)) return;
         Jobs.Clear();
         Changed();
-    }
-
-    // Beim Ziehen im Colorpicker kommen viele Änderungen. Gespeichert wird erst nach einer kurzen Pause.
-    private void SaveSoon()
-    {
-        _saveTimer.Stop();
-        _saveTimer.Start();
-    }
-
-    public void SaveNow()
-    {
-        if (!_saveTimer.IsEnabled) return;
-        _saveTimer.Stop();
-        try { _store.Save(Slots.Select(s => s.Preset)); _saveError = ""; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _saveError = " Presets nicht gespeichert: " + e.Message; }
     }
 }
