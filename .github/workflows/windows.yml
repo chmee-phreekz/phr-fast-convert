@@ -30,7 +30,12 @@ jobs:
       - name: Tests
         run: dotnet test tests/PhrFastConvert.Tests
       - name: App bauen
-        run: dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish/app
+        shell: pwsh
+        run: |
+          foreach ($projekt in 'PhrFastConvert', 'PhrFastConvert.Cli') {
+            dotnet publish "src/$projekt" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish/app
+            if ($LASTEXITCODE) { exit 1 }
+          }
       - name: Lizenzen beilegen
         shell: pwsh
         run: ./tools/lizenzen.ps1 -Ziel publish/app
@@ -64,7 +69,7 @@ jobs:
           path: phr-fast-convert
       - name: Release anlegen
         run: |
-          tag="v$(sed -n 's:.*<InformationalVersion>\(.*\)</InformationalVersion>.*:\1:p' src/PhrFastConvert/PhrFastConvert.csproj)"
+          tag="v$(sed -n 's:.*<InformationalVersion>\(.*\)</InformationalVersion>.*:\1:p' Directory.Build.props)"
           if [ "$tag" = v ]; then echo "Keine Versionsnummer gefunden"; exit 1; fi
           known=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
           if grep -qxF "$tag" <<< "$known"; then echo "$tag gibt es schon"; exit 0; fi
