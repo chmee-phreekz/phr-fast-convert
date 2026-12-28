@@ -18,6 +18,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         _model = new(new PresetStore(PresetStore.DefaultPath), Converter.Locate(AppContext.BaseDirectory));
         DataContext = _model;
+        // Auf kleinen Bildschirmen wird gescrollt, statt über den Rand hinauszuwachsen.
+        MaxHeight = SystemParameters.WorkArea.Height;
         SourceInitialized += (_, _) => UseDarkTitleBar();
         SizeChanged += (_, _) => KeepOnScreen();
         Closing += (_, e) =>

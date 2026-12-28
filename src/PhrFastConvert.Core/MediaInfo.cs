@@ -87,13 +87,10 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
     // r_frame_rate ist bei normalen Dateien exakt, bei variabler Bildrate aber oft unsinnig hoch. Dann zählt der Durchschnitt.
     private static string PickRate(string exact, string average)
     {
-        double e = Rate(exact), a = Rate(average);
+        double e = FrameRates.Value(exact), a = FrameRates.Value(average);
         if (e <= 0 && a <= 0) return "25/1";
-        return a <= 0 || (e > 0 && Math.Abs(e / a - 1) < 0.01) ? exact : average;
+        return a <= 0 || (e > 0 && Math.Abs(e / a - 1) < 0.01) ? exact : FrameRates.Snap(average);
     }
-
-    private static double Rate(string text) =>
-        text.Split('/') is [var n, var d] && Number(d) > 0 ? Number(n) / Number(d) : 0;
 
     private static bool IsCoverArt(JsonElement s) =>
         s.TryGetProperty("disposition", out var d) && Text(d, "attached_pic") == "1";

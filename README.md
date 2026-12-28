@@ -6,7 +6,7 @@ Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstell
 
 ## Benutzen
 
-1. Ein Quadrat anklicken und Ziel, Bitrate, Tonspuren, Denoising, Superscaling und Farbe einstellen. Die App merkt sich alles.
+1. Ein Quadrat anklicken und Ziel, Bildrate, Bitrate, Tonspuren, Denoising, Superscaling und Farbe einstellen. Die App merkt sich alles.
 2. Dateien oder einen Ordner auf das Quadrat ziehen. Bei einem Ordner zählen nur die Dateien direkt darin.
 
 Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_P1_202612282130.mp4`. Vorhandene Dateien werden nie überschrieben.
@@ -21,6 +21,7 @@ Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_
 | HD | 1280 × 720 | 10 Mbit/s | 7 Mbit/s | 5 Mbit/s |
 
 - Video wird immer MP4 mit H.264. Breiter als 16:9: Die Breite ist fest. Schmaler: Die Höhe ist fest. Pixel sind immer 1:1, kleinere Videos werden hochskaliert.
+- Bildrate: „Wie Original“ oder fest 23,976, 24, 25, 29,97, 30, 50, 59,94 oder 60. Das Ergebnis hat immer eine konstante Bildrate, auch wenn das Original eine variable hat. Bei Halbbildern (etwa 1080i50) ergibt „Wie Original“ 25 Bilder pro Sekunde, mit der Einstellung 50 bleibt die volle Bewegung erhalten.
 - Tonspuren: Passthrough lässt sie unverändert. AAC Stereo (160 kbit/s) normalisiert jede Spur auf einen Spitzenpegel von −3 dBFS. Tonformate, die nicht in MP4 passen, vor allem PCM, werden auch bei Passthrough zu AAC.
 - Reine Audiodateien und das Ziel „Nur Audio“ ergeben MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS. Bei mehreren Tonspuren zählt die erste.
 - Denoising (aus, leicht, stark) läuft immer als erster Schritt am unveränderten Original. Es nutzt den FFmpeg-Filter nlmeans, auf der Grafikkarte über Vulkan, sonst deutlich langsamer auf der CPU.

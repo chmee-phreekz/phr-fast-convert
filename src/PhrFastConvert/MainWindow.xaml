@@ -8,7 +8,7 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Show" />
         <DataTemplate x:Key="ChoiceTemplate">
-            <Button Style="{StaticResource Choice}" Tag="{Binding IsSelected}" Click="Choice_Click" Margin="0,0,6,0" MinHeight="60"
+            <Button Style="{StaticResource Choice}" Tag="{Binding IsSelected}" Click="Choice_Click" Margin="0,0,6,0" MinHeight="54"
                     AutomationProperties.Name="{Binding SpokenName}">
                 <StackPanel>
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
@@ -24,11 +24,18 @@
                 </StackPanel>
             </Button>
         </DataTemplate>
+        <DataTemplate x:Key="CompactChoice">
+            <Button Style="{StaticResource Choice}" Tag="{Binding IsSelected}" Click="Choice_Click" Margin="0,0,6,0" MinHeight="44" Padding="4"
+                    HorizontalContentAlignment="Center" AutomationProperties.Name="{Binding SpokenName}">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+            </Button>
+        </DataTemplate>
         <ItemsPanelTemplate x:Key="OneRow">
             <UniformGrid Rows="1" />
         </ItemsPanelTemplate>
     </Window.Resources>
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel>
         <ItemsControl ItemsSource="{Binding Slots}" Margin="16,24" ItemsPanel="{StaticResource OneRow}" Focusable="False">
             <ItemsControl.ItemTemplate>
@@ -41,7 +48,14 @@
                         <StackPanel>
                             <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" />
                             <TextBlock Text="{Binding Preset.DisplayName}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"
-                                       TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxHeight="100" />
+                                       TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxHeight="68" Margin="0,0,0,4" />
+                            <ItemsControl ItemsSource="{Binding Preset.Summary}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="14" HorizontalAlignment="Center" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Button>
                 </DataTemplate>
@@ -57,7 +71,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,32,0">
                         <TextBlock Style="{StaticResource Heading}" Text="{Binding Label, StringFormat=Name von {0}}" />
-                        <Grid Height="60">
+                        <Grid Height="54">
                             <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="24" FontSize="17" Padding="10,0"
                                      Background="{StaticResource Field}" Foreground="White" CaretBrush="White" BorderBrush="#8B9294"
                                      VerticalContentAlignment="Center" AutomationProperties.Name="Name des Presets" />
@@ -70,7 +84,11 @@
                         <ItemsControl ItemsSource="{Binding Targets}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
                     </StackPanel>
                 </Grid>
-                <Grid Margin="0,20,0,0" Visibility="{Binding IsVideo, Converter={StaticResource Show}}">
+                <StackPanel Margin="0,16,0,0" Visibility="{Binding IsVideo, Converter={StaticResource Show}}">
+                    <TextBlock Style="{StaticResource Heading}" Text="Bildrate (immer konstant)" />
+                    <ItemsControl ItemsSource="{Binding Rates}" ItemTemplate="{StaticResource CompactChoice}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
+                </StackPanel>
+                <Grid Margin="0,16,0,0" Visibility="{Binding IsVideo, Converter={StaticResource Show}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition />
                         <ColumnDefinition Width="32" />
@@ -85,7 +103,7 @@
                         <ItemsControl ItemsSource="{Binding AudioModes}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
                     </StackPanel>
                 </Grid>
-                <Grid Margin="0,20,0,0">
+                <Grid Margin="0,16,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition />
                         <ColumnDefinition Width="32" />
@@ -138,7 +156,7 @@
                         <TextBlock Text="{Binding Info}" Foreground="{StaticResource SoftText}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                     <Button Style="{StaticResource Secondary}" Content="Dateien wählen …" Click="Browse_Click" Margin="0,0,8,0" />
                     <Button Style="{StaticResource Primary}" Content="Preset speichern" Click="Save_Click" />
                 </StackPanel>
@@ -170,4 +188,5 @@
             </StackPanel>
         </Border>
     </StackPanel>
+    </ScrollViewer>
 </Window>

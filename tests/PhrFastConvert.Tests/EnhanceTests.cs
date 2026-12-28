@@ -54,8 +54,8 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     {
         var denoise = DenoiseFilter.For(Denoise.Strong, Interlaced, gpu);
         var direct = Filter(FfmpegArguments.Convert("a", "b", Enhanced, Info, new Dictionary<int, double>(), denoise));
-        var decode = Filter(FfmpegArguments.DecodeRaw("a", Interlaced, denoise));
-        Assert.StartsWith(denoise!.Filter + ",bwdif,scale=", direct);
+        var decode = Filter(FfmpegArguments.DecodeRaw("a", Interlaced, denoise, "50/1"));
+        Assert.StartsWith(denoise!.Filter + ",bwdif,fps=", direct);
         Assert.StartsWith(denoise.Filter + ",bwdif,fps=", decode);
     }
 
@@ -145,7 +145,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         var info = await _converter.ProbeAsync(dv);
         Assert.True(info.Video!.Interlaced);
         var result = (await _converter.ProbeAsync(await _converter.ConvertAsync(dv, 1, Enhanced))).Video!;
-        Assert.Equal((960, 720, 1.0, "50/1"), (result.Width, result.Height, result.PixelAspect, result.FrameRate));
+        Assert.Equal((960, 720, 1.0, "25/1"), (result.Width, result.Height, result.PixelAspect, result.FrameRate));
 
         var flat = Make("flach.mp4", "-f lavfi -i testsrc2=s=320x180:r=25:d=0.12");
         var tall = Path.Combine(_folder, "hoch.mp4");

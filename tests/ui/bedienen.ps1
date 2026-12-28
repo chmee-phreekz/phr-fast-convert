@@ -47,7 +47,9 @@ try {
     Click 'HD small'; Set-Color '#C2478D'
     Click 'Audio MP3'; Set-Color '#E3C23C'
     Photo 'nur-audio'
-    Click 'FHD small'
+    Click 'FHD small'; Set-Color '#FF8800'; Click 'Bildrate 25'
+    Photo 'readme'
+    Click 'Bildrate 50'
     Click 'Ziel UHD'
     Click 'Bitrate Big'
     Find 'UHD big' | Out-Null
@@ -71,14 +73,14 @@ try {
     for ($i = 0; $i -lt 480 -and !($output = Get-ChildItem $folder -Filter 'Probe_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
     if (!$output) { throw 'Keine Ausgabedatei' }
     Photo '4-fertig'
-    $stream = ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 $output[0].FullName
+    $stream = ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of csv=p=0 $output[0].FullName
     Write-Host "Ergebnis: $($output[0].Name) $stream"
-    if ("$stream" -ne 'h264,3840,2160 aac') { throw "Unerwartet: $stream" }
+    if ("$stream" -ne 'h264,3840,2160,50/1 aac,0/0') { throw "Unerwartet: $stream" }
 
     Start-Sleep 5
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
-    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale) { throw 'Preset nicht gespeichert' }
+    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale) { throw 'Preset nicht gespeichert' }
 }
 catch { Photo 'fehler'; throw }
 finally { if (!$process.HasExited) { $process.Kill() } }

@@ -36,25 +36,28 @@ public static class FfmpegArguments
     ];
 
     /// <summary>Erster Teil beim Superscaling: Original entrauschen, Halbbilder auflösen, als rohes RGB ausgeben.</summary>
-    public static IReadOnlyList<string> DecodeRaw(string source, VideoStream video, DenoiseFilter? denoise)
+    public static IReadOnlyList<string> DecodeRaw(string source, VideoStream video, DenoiseFilter? denoise, string rate)
     {
         var (w, h) = video.DisplaySize;
         return
         [
             "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", .. denoise?.GlobalArguments ?? [],
             "-i", FileUrl(source), "-map", $"0:{video.Index}", "-vf",
-            FirstSteps(video, denoise) + $"fps={OutputRate(video)}:start_time=0,"
+            FirstSteps(video, denoise) + $"fps={rate}:start_time=0,"
                 + $"scale={w}:{h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix={InputMatrix(video)}:out_range=pc,format=rgb24",
             "-f", "rawvideo", "pipe:1",
         ];
     }
 
-    /// <summary>bwdif macht aus jedem Halbbild ein ganzes Bild und verdoppelt so die Bildrate.</summary>
-    public static string OutputRate(VideoStream video)
+    /// <summary>
+    /// Bildrate für das Superscaling. Es rechnet nie mehr Bilder als nötig: Zusätzliche Bilder entstehen erst beim Kodieren.
+    /// </summary>
+    public static string SuperscaleRate(Preset preset, VideoStream video)
     {
-        if (!video.Interlaced) return video.FrameRate;
-        var parts = video.FrameRate.Split('/');
-        return $"{long.Parse(parts[0], CultureInfo.InvariantCulture) * 2}/{parts[1]}";
+        var target = FrameRates.Target(preset.FrameRate, video);
+        // bwdif macht aus jedem Halbbild ein ganzes Bild und verdoppelt so die verfügbaren Bilder.
+        var available = FrameRates.Value(video.FrameRate) * (video.Interlaced ? 2 : 1);
+        return FrameRates.Value(target) <= available ? target : video.FrameRate;
     }
 
     /// <param name="peaksDb">Gemessener Spitzenpegel je Tonspur, Schlüssel ist der Stream-Index.</param>
@@ -75,7 +78,7 @@ public static class FfmpegArguments
         if (!audioOnly)
         {
             var rate = preset.VideoMbits;
-            args.AddRange(["-map", raw is null ? $"0:{info.Video!.Index}" : "0:0", "-vf", VideoFilter(preset.Video!, info.Video!, denoise, raw)]);
+            args.AddRange(["-map", raw is null ? $"0:{info.Video!.Index}" : "0:0", "-vf", VideoFilter(preset, info.Video!, denoise, raw), "-fps_mode", "cfr"]);
             args.AddRange(["-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-pix_fmt", "yuv420p"]);
             args.AddRange(["-b:v", $"{rate}M", "-maxrate", $"{rate * 3 / 2}M", "-bufsize", $"{rate * 2}M"]);
             if (ConvertsToBt709(info.Video!))
@@ -106,12 +109,14 @@ public static class FfmpegArguments
     private static string FirstSteps(VideoStream video, DenoiseFilter? denoise) =>
         (denoise is null ? "" : denoise.Filter + ",") + (video.Interlaced ? "bwdif," : "");
 
-    private static string VideoFilter(VideoTarget target, VideoStream video, DenoiseFilter? denoise, RawPicture? raw)
+    private static string VideoFilter(Preset preset, VideoStream video, DenoiseFilter? denoise, RawPicture? raw)
     {
-        var (w, h) = FitSize(target, video.DisplayAspect);
-        if (raw is not null) return $"scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv,setsar=1";
+        var (w, h) = FitSize(preset.Video!, video.DisplayAspect);
+        // Die Zieldatei hat immer eine konstante Bildrate, auch bei „Wie Original“.
+        var fps = $"fps={FrameRates.Target(preset.FrameRate, video)}:start_time=0,";
+        if (raw is not null) return $"{fps}scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv,setsar=1";
         var color = ConvertsToBt709(video) ? $":in_color_matrix={InputMatrix(video)}:out_color_matrix=bt709:out_range=tv" : "";
-        return $"{FirstSteps(video, denoise)}scale={w}:{h}:flags=lanczos{color},setsar=1";
+        return $"{FirstSteps(video, denoise)}{fps}scale={w}:{h}:flags=lanczos{color},setsar=1";
     }
 
     // HDR- und BT.2020-Material behält seine Farbkennung.

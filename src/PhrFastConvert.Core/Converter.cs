@@ -67,8 +67,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             if (!audioOnly && preset.Superscale && Superscaler.ScaleFor(preset.Video!, info.Video!) is { } scale)
             {
                 var (w, h) = info.Video!.DisplaySize;
-                var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.OutputRate(info.Video));
-                await SuperscaleAsync(scale, w, h, FfmpegArguments.DecodeRaw(source, info.Video, denoise),
+                var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.SuperscaleRate(preset, info.Video));
+                await SuperscaleAsync(scale, w, h, FfmpegArguments.DecodeRaw(source, info.Video, denoise, raw.FrameRate),
                     FfmpegArguments.Convert(source, partial, preset, info, peaks, raw: raw), OnProgress, cancel);
             }
             else

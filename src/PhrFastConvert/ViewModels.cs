@@ -80,6 +80,9 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
     public IEnumerable<Choice> Qualities => Enum.GetValues<Quality>().Select(q =>
         Option("Bitrate", q.ToString(), $"{(Preset with { Quality = q }).VideoMbits} Mbit/s", p => p with { Quality = q }));
 
+    public IEnumerable<Choice> Rates => Enum.GetValues<FrameRate>().Select(r =>
+        Option("Bildrate", FrameRates.Name(r), "", p => p with { FrameRate = r }));
+
     public IEnumerable<Choice> AudioModes =>
     [
         Option("Ton", "Passthrough", "Unverändert", p => p with { Audio = AudioMode.Passthrough }),
