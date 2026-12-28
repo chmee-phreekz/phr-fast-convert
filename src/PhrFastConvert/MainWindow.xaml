@@ -9,10 +9,18 @@
         <BooleanToVisibilityConverter x:Key="Show" />
         <DataTemplate x:Key="ChoiceTemplate">
             <Button Style="{StaticResource Choice}" Tag="{Binding IsSelected}" Click="Choice_Click" Margin="0,0,6,0" MinHeight="60"
-                    AutomationProperties.Name="{Binding Name}">
+                    AutomationProperties.Name="{Binding SpokenName}">
                 <StackPanel>
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Detail}" FontSize="13" />
+                    <TextBlock Text="{Binding Detail}" FontSize="13">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Button>
         </DataTemplate>
@@ -111,7 +119,24 @@
                             </StackPanel>
                         </Grid>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{Binding Info}" Foreground="{StaticResource SoftText}" Margin="0,28,0,0" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="2">
+                        <Grid Margin="0,0,0,12" Visibility="{Binding IsVideo, Converter={StaticResource Show}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="2*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel ToolTip="Entrauscht das Original vor allen anderen Schritten">
+                                <TextBlock Style="{StaticResource Heading}" Text="Denoising" />
+                                <ItemsControl ItemsSource="{Binding DenoiseLevels}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" ToolTip="Vergrößert kleinere Videos mit Real-ESRGAN. Braucht eine Grafikkarte mit DirectX 12.">
+                                <TextBlock Style="{StaticResource Heading}" Text="Superscaling" />
+                                <ItemsControl ItemsSource="{Binding SuperscaleModes}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="{Binding Info}" Foreground="{StaticResource SoftText}" TextWrapping="Wrap" />
+                    </StackPanel>
                 </Grid>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                     <Button Style="{StaticResource Secondary}" Content="Dateien wählen …" Click="Browse_Click" Margin="0,0,8,0" />

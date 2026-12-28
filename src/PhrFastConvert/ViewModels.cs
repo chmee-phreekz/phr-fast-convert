@@ -19,7 +19,11 @@ public abstract class Observable : INotifyPropertyChanged
     }
 }
 
-public sealed record Choice(string Name, string Detail, bool IsSelected, Action Select);
+public sealed record Choice(string Name, string Detail, bool IsSelected, Action Select, string Group = "")
+{
+    /// <summary>Eindeutiger Name für Screenreader, etwa „Denoising Aus“.</summary>
+    public string SpokenName => $"{Group} {Name}".Trim();
+}
 
 public sealed class SlotViewModel(int number, Preset preset, Action changed) : Observable
 {
@@ -82,10 +86,25 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
         Option("AAC Stereo", "Normalisiert, 160 kbit/s", Preset.Audio == AudioMode.Aac, Preset with { Audio = AudioMode.Aac }),
     ];
 
+    public IEnumerable<Choice> DenoiseLevels =>
+    [
+        Switch("Denoising", "Aus", Preset.Denoise == Denoise.Off, Preset with { Denoise = Denoise.Off }),
+        Switch("Denoising", "Leicht", Preset.Denoise == Denoise.Light, Preset with { Denoise = Denoise.Light }),
+        Switch("Denoising", "Stark", Preset.Denoise == Denoise.Strong, Preset with { Denoise = Denoise.Strong }),
+    ];
+
+    public IEnumerable<Choice> SuperscaleModes =>
+    [
+        Switch("Superscaling", "Aus", !Preset.Superscale, Preset with { Superscale = false }),
+        Switch("Superscaling", "An", Preset.Superscale, Preset with { Superscale = true }),
+    ];
+
     public string Info => Preset.Video is { } v
         ? $"Breiter als 16:9: Breite fest {v.Width}. Schmaler als 16:9: Höhe fest {v.Height}. Pixel immer 1:1."
           + (Preset.Audio == AudioMode.Passthrough ? " PCM-Ton wird zu AAC, weil MP4 ihn nicht zuverlässig abspielt." : "")
         : "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS.";
+
+    private Choice Switch(string group, string name, bool selected, Preset next) => new(name, "", selected, () => Set(next), group);
 
     private Choice Option(string name, string detail, bool selected, Preset next) => new(name, detail, selected, () => Set(next));
 
