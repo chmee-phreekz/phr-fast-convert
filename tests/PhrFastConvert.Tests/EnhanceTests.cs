@@ -134,7 +134,9 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     }
 
     private static double Psnr(string a, string b) => double.Parse(
-        Regex.Match(Run("-i", a, "-i", b, "-lavfi", "psnr", "-f", "null", "-"), @"average:([\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
+        Regex.Match(Run("-i", a, "-i", b, "-lavfi",
+            // Gleiche Kennung auf beiden Seiten, sonst rechnet FFmpeg vor dem Vergleich die Farben um.
+            "[0]setparams=colorspace=bt709[a];[1]setparams=colorspace=bt709[b];[a][b]psnr", "-f", "null", "-"), @"average:([\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
 
     [Fact]
     public async Task Interlaced_and_rotated_sources_work_with_both_options()
