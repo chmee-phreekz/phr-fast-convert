@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PhrFastConvert.Core/PhrFastConvert.Core.csproj" />
+    <Project Path="src/PhrFastConvert/PhrFastConvert.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PhrFastConvert.Tests/PhrFastConvert.Tests.csproj" />
+  </Folder>
+</Solution>

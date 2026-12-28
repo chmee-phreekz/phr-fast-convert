@@ -1,0 +1,45 @@
+name: Windows-App
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: FFmpeg laden
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o ffmpeg.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive ffmpeg.zip ffmpeg-zip
+          $source = (Get-ChildItem ffmpeg-zip)[0].FullName
+          New-Item -ItemType Directory publish/app/ffmpeg | Out-Null
+          Copy-Item "$source/bin/*" publish/app/ffmpeg -Exclude ffplay.exe
+          Copy-Item "$source/LICENSE.txt" publish/app/ffmpeg
+          "$PWD/publish/app/ffmpeg" >> $env:GITHUB_PATH
+      - name: Tests
+        run: dotnet test tests/PhrFastConvert.Tests
+      - name: App bauen
+        run: dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish/app
+      - name: App bedienen
+        shell: pwsh
+        run: ./tests/ui/bedienen.ps1 -App publish/app/phr-fast-convert.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bildschirmfotos
+          path: screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phr-fast-convert-win-x64
+          path: publish/app
