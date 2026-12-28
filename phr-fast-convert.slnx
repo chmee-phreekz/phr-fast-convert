@@ -1,6 +1,5 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/PhrFastConvert.Cli/PhrFastConvert.Cli.csproj" />
     <Project Path="src/PhrFastConvert.Core/PhrFastConvert.Core.csproj" />
     <Project Path="src/PhrFastConvert/PhrFastConvert.csproj" />
   </Folder>

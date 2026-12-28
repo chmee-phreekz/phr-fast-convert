@@ -28,11 +28,9 @@ function Photo($name) {
 
 Set-DisplayResolution -Width 1920 -Height 1080 -Force
 
-# Beide Programme müssen das Logo als Symbol tragen. Oben in der Mitte ist die Kachel orange.
-foreach ($exe in $App, (Join-Path (Split-Path $App) 'phr-fast-convert-cli.exe')) {
-    $color = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $exe)).ToBitmap().GetPixel(16, 3)
-    if ($color.R -ne 255 -or $color.G -ne 136 -or $color.B -ne 0) { throw "Falsches Symbol: $exe $color" }
-}
+# Die App muss das Logo als Symbol tragen. Oben in der Mitte ist die Kachel orange.
+$color = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $App)).ToBitmap().GetPixel(16, 3)
+if ($color.R -ne 255 -or $color.G -ne 136 -or $color.B -ne 0) { throw "Falsches Symbol: $color" }
 
 $folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
 $source = Join-Path $folder.FullName 'Probe.mov'
@@ -92,13 +90,20 @@ try {
     if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale) { throw 'Preset nicht gespeichert' }
 
     # Dasselbe Preset über die Kommandozeile, mit den eben in der App gespeicherten Einstellungen.
-    $cli = Join-Path (Split-Path $App) 'phr-fast-convert-cli.exe'
-    & $cli --list
-    $result = & $cli --preset 1 $source
+    & $App --list
+    $result = & $App --preset 1 $source
     if ($LASTEXITCODE -ne 0) { throw "Kommandozeile endete mit $LASTEXITCODE" }
     $stream = ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of csv=p=0 $result
     Write-Host "Ergebnis: Kommandozeile $(Split-Path $result -Leaf) $stream"
     if ("$stream" -ne 'h264,3840,2160,50/1 aac,0/0') { throw "Unerwartet: $stream" }
+
+    # PowerShell und Batch-Dateien müssen auf das Ende warten und Rückgabewert und Fehlertext bekommen.
+    & $App --preset 9 $source 2>$null
+    if ($LASTEXITCODE -ne 2) { throw "PowerShell bekam $LASTEXITCODE statt 2" }
+    $batch = Join-Path $folder.FullName 'probe.cmd'
+    "@`"$((Resolve-Path $App).Path)`" --preset 1 fehlt.mov 2>&1`r`n@echo Code %errorlevel%" | Set-Content $batch -Encoding utf8NoBOM
+    $text = & cmd /c $batch
+    if ("$text" -notmatch 'nicht gefunden.*1$') { throw "Batch-Datei bekam: $text" }
 }
 catch { Photo 'fehler'; throw }
 finally { if (!$process.HasExited) { $process.Kill() } }

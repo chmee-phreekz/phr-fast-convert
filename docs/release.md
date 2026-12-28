@@ -9,6 +9,6 @@ Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei 
 - Ton unverändert oder als AAC Stereo, normalisiert auf −3 dBFS; reine Audiodateien als MP3
 - Bilder als PNG nach denselben Größenregeln, mit Transparenz
 - Denoising und Superscaling, pro Preset zuschaltbar. Superscaling braucht eine Grafikkarte mit DirectX 12.
-- Konvertieren per Kommandozeile: `phr-fast-convert-cli --preset 1 "C:\Videos\Interview.mov"`
+- Konvertieren per Kommandozeile: `phr-fast-convert --preset 1 "C:\Videos\Interview.mov"`
 
 Die Lizenzen aller Bestandteile liegen im ZIP im Ordner `lizenzen`.

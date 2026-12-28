@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Reflection;
-using PhrFastConvert.Core;
 
-namespace PhrFastConvert.Cli;
+namespace PhrFastConvert.Core;
 
 public sealed class UsageException(string message) : Exception(message);
 
@@ -17,8 +16,8 @@ public sealed class CommandLine(
     private const string Help = """
         Konvertiert Dateien mit einem Preset aus phr-fast-convert.
 
-          phr-fast-convert-cli --preset <Nummer oder Name> <Datei> [<Datei> ...]
-          phr-fast-convert-cli --list
+          phr-fast-convert --preset <Nummer oder Name> <Datei> [<Datei> ...]
+          phr-fast-convert --list
 
           -p, --preset   Preset 1 bis 5 oder sein Name, so wie in der App eingestellt
           -l, --list     zeigt alle Presets
@@ -26,8 +25,8 @@ public sealed class CommandLine(
           --version      zeigt die Version
 
         Beispiele:
-          phr-fast-convert-cli --preset 1 "C:\Videos\Interview.mov"
-          phr-fast-convert-cli --preset "FHD small" C:\Videos\*.mov
+          phr-fast-convert --preset 1 "C:\Videos\Interview.mov"
+          phr-fast-convert --preset "FHD small" C:\Videos\*.mov
 
         Die neue Datei liegt im Ordner des Originals.
         Rückgabewert: 0 = alles fertig, 1 = mindestens eine Datei fehlgeschlagen, 2 = falscher Aufruf, 130 = abgebrochen
@@ -61,7 +60,7 @@ public sealed class CommandLine(
         catch (UsageException e)
         {
             messages.WriteLine(e.Message);
-            messages.WriteLine("Hilfe: phr-fast-convert-cli --help");
+            messages.WriteLine("Hilfe: phr-fast-convert --help");
             return WrongUsage;
         }
         catch (OperationCanceledException)
