@@ -10,7 +10,7 @@ public enum Denoise { Off, Light, Strong }
 /// <summary>Zielgröße und Bitraten (Mbit/s) in der Reihenfolge Big, Normal, Small.</summary>
 public sealed record VideoTarget(string Name, int Width, int Height, int[] Mbits);
 
-// Denoise und Superscale sind vorbereitet, werden aber noch nicht ausgewertet. Beide sind standardmäßig aus.
+// Denoise und Superscale sind zuschaltbar und standardmäßig aus.
 public sealed record Preset(
     Target Target, Quality Quality, AudioMode Audio, string Name = "",
     Denoise Denoise = Denoise.Off, bool Superscale = false, string Color = Preset.DefaultColor)

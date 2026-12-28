@@ -5,8 +5,18 @@ namespace PhrFastConvert.Core;
 
 public sealed record VideoStream(
     int Index, int Width, int Height, double PixelAspect, bool Rotated, bool Interlaced,
-    string Matrix, string Transfer)
+    string Matrix, string Transfer, bool TopFieldFirst = true, string FrameRate = "25/1")
 {
+    /// <summary>Größe in quadratischen Pixeln, Drehung eingerechnet.</summary>
+    public (int Width, int Height) DisplaySize
+    {
+        get
+        {
+            var width = Math.Max(1, (int)Math.Round(Width * PixelAspect));
+            return Rotated ? (Height, width) : (width, Height);
+        }
+    }
+
     /// <summary>Seitenverhältnis, wie es angezeigt wird (Pixelformat und Drehung eingerechnet).</summary>
     public double DisplayAspect
     {
@@ -69,8 +79,21 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
             ParseRatio(Text(s, "sample_aspect_ratio")),
             Math.Abs(Math.Round(rotation / 90) % 2) == 1,
             Text(s, "field_order") is "tt" or "bb" or "tb" or "bt",
-            Text(s, "color_space"), Text(s, "color_transfer"));
+            Text(s, "color_space"), Text(s, "color_transfer"),
+            Text(s, "field_order") is not ("bb" or "tb"),
+            PickRate(Text(s, "r_frame_rate"), Text(s, "avg_frame_rate")));
     }
+
+    // r_frame_rate ist bei normalen Dateien exakt, bei variabler Bildrate aber oft unsinnig hoch. Dann zählt der Durchschnitt.
+    private static string PickRate(string exact, string average)
+    {
+        double e = Rate(exact), a = Rate(average);
+        if (e <= 0 && a <= 0) return "25/1";
+        return a <= 0 || (e > 0 && Math.Abs(e / a - 1) < 0.01) ? exact : average;
+    }
+
+    private static double Rate(string text) =>
+        text.Split('/') is [var n, var d] && Number(d) > 0 ? Number(n) / Number(d) : 0;
 
     private static bool IsCoverArt(JsonElement s) =>
         s.TryGetProperty("disposition", out var d) && Text(d, "attached_pic") == "1";
