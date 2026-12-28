@@ -1,6 +1,7 @@
 <Window x:Class="PhrFastConvert.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:PhrFastConvert"
         Title="phr-fast-convert" Width="1056" SizeToContent="Height" ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Ground}" Foreground="{StaticResource Text}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" UseLayoutRounding="True">
@@ -25,6 +26,7 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <Button Style="{StaticResource PresetTile}" Tag="{Binding IsHighlighted}" Margin="8,0"
+                            Background="{Binding Preset.Color}" Foreground="{Binding TextColor}"
                             Height="{Binding ActualWidth, RelativeSource={RelativeSource Self}}"
                             Click="Preset_Click" DragEnter="Preset_DragOver" DragOver="Preset_DragOver"
                             DragLeave="Preset_DragLeave" Drop="Preset_Drop" AutomationProperties.Name="{Binding Preset.DisplayName}">
@@ -75,7 +77,42 @@
                         <ItemsControl ItemsSource="{Binding AudioModes}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
                     </StackPanel>
                 </Grid>
-                <TextBlock Text="{Binding Info}" Foreground="{StaticResource SoftText}" Margin="0,20,0,0" TextWrapping="Wrap" />
+                <Grid Margin="0,20,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Heading}" Text="Farbe" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="132" />
+                            </Grid.ColumnDefinitions>
+                            <local:ColorPicker Hex="{Binding Color}" />
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                <Border Height="56" CornerRadius="5" Background="{Binding Preset.Color}" Margin="0,0,0,12" />
+                                <TextBox Text="{Binding HexText, UpdateSourceTrigger=PropertyChanged}" LostFocus="Hex_LostFocus" GotKeyboardFocus="Hex_GotFocus"
+                                         Height="44" FontSize="17" Padding="8,0" Background="{StaticResource Field}" Foreground="White" CaretBrush="White"
+                                         VerticalContentAlignment="Center" AutomationProperties.Name="Hex-Farbe">
+                                    <TextBox.Style>
+                                        <Style TargetType="TextBox">
+                                            <Setter Property="BorderBrush" Value="#8B9294" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HexIsValid}" Value="False">
+                                                    <Setter Property="BorderBrush" Value="#FF8A80" />
+                                                    <Setter Property="ToolTip" Value="Gültig sind zum Beispiel #FF8800 oder F80" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBox.Style>
+                                </TextBox>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Info}" Foreground="{StaticResource SoftText}" Margin="0,28,0,0" TextWrapping="Wrap" />
+                </Grid>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                     <Button Style="{StaticResource Secondary}" Content="Dateien wählen …" Click="Browse_Click" Margin="0,0,8,0" />
                     <Button Style="{StaticResource Primary}" Content="Preset speichern" Click="Save_Click" />

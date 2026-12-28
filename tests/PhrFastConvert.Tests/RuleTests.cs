@@ -33,6 +33,22 @@ public class RuleTests
         Assert.EndsWith("_P5_202612280905.mp3", OutputFile.For(source, 5, true, time, _ => false));
     }
 
+    [Theory]
+    [InlineData("#ff8800", "#FF8800")]
+    [InlineData("  FF8800 ", "#FF8800")]
+    [InlineData("#f80", "#FF8800")]
+    [InlineData("#ff88", null)]
+    [InlineData("orange", null)]
+    [InlineData("", null)]
+    public void Hex_colors_are_read_as_pasted(string text, string? expected) =>
+        Assert.Equal(expected, HexColor.TryNormalize(text, out var hex) ? hex : null);
+
+    [Theory]
+    [InlineData("#FFE000", "#000000")]
+    [InlineData("#1030A0", "#FFFFFF")]
+    [InlineData(Preset.DefaultColor, "#FFFFFF")]
+    public void Text_stays_readable_on_any_color(string color, string text) => Assert.Equal(text, HexColor.TextOn(color));
+
     [Fact]
     public void Presets_survive_saving_and_a_broken_file_gives_the_defaults()
     {
@@ -41,7 +57,7 @@ public class RuleTests
         Assert.Equal(Preset.Defaults, store.Load());
 
         var changed = Preset.Defaults.ToArray();
-        changed[2] = new(Target.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true);
+        changed[2] = new(Target.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true, "#FF8800");
         store.Save(changed);
         Assert.Equal(changed, store.Load());
 

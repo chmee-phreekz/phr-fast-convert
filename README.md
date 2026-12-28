@@ -4,7 +4,7 @@ Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstell
 
 ## Benutzen
 
-1. Ein Quadrat anklicken und Ziel, Bitrate und Tonspuren einstellen. Die App merkt sich alles.
+1. Ein Quadrat anklicken und Ziel, Bitrate, Tonspuren und Farbe einstellen. Die App merkt sich alles.
 2. Dateien oder einen Ordner auf das Quadrat ziehen. Bei einem Ordner zählen nur die Dateien direkt darin.
 
 Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_P1_202612282130.mp4`. Vorhandene Dateien werden nie überschrieben.
@@ -32,7 +32,7 @@ Nötig ist das .NET-10-SDK.
 
 ```
 dotnet test tests/PhrFastConvert.Tests
-dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/app
+dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/app
 ```
 
 `ffmpeg.exe` und `ffprobe.exe` (samt DLLs) gehören in den Ordner `ffmpeg` neben der App oder in den PATH. Der Workflow unter `.github/workflows` baut das fertige Paket.
