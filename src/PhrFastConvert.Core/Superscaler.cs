@@ -112,6 +112,14 @@ public sealed class Superscaler : IDisposable
         return frames;
     }
 
+    /// <summary>Vergrößert ein einzelnes RGB-Bild.</summary>
+    public byte[] Enlarge(byte[] rgb, int width, int height)
+    {
+        var result = new byte[checked(rgb.Length * _scale * _scale)];
+        Enlarge1(rgb, result, width, height);
+        return result;
+    }
+
     private void Enlarge1(byte[] source, byte[] result, int width, int height)
     {
         using var x = OrtValue.CreateTensorValueFromMemory(source, [1, height, width, 3]);

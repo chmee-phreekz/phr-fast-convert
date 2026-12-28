@@ -103,7 +103,7 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
     ];
 
     public string Info => Preset.Video is { } v
-        ? $"Breiter als 16:9: Breite fest {v.Width}. Schmaler als 16:9: Höhe fest {v.Height}. Pixel immer 1:1."
+        ? $"Breiter als 16:9: Breite fest {v.Width}. Schmaler als 16:9: Höhe fest {v.Height}. Pixel immer 1:1. Bilder werden PNG, ohne Denoising."
           + (Preset.Audio == AudioMode.Passthrough ? " PCM-Ton wird zu AAC, weil MP4 ihn nicht zuverlässig abspielt." : "")
         : "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS.";
 

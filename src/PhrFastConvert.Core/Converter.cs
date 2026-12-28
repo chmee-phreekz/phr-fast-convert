@@ -28,12 +28,22 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             .FirstOrDefault();
     }
 
+    public static readonly IReadOnlySet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif", ".tga", ".jp2", ".jxl", ".psd", ".exr" };
+
     public async Task<MediaInfo> ProbeAsync(string source, CancellationToken cancel = default)
     {
         var json = new StringBuilder();
         await RunAsync(ffprobe, ["-v", "error", "-of", "json", "-show_format", "-show_streams", "file:" + source],
             line => json.AppendLine(line), null, cancel);
-        return MediaInfo.Parse(json.ToString());
+        var info = MediaInfo.Parse(json.ToString());
+        var isGif = Path.GetExtension(source).Equals(".gif", StringComparison.OrdinalIgnoreCase);
+        if (info.Video is null || !(info.IsImage || isGif)) return info;
+
+        json.Clear();
+        await RunAsync(ffprobe, ["-v", "error", "-of", "json", "-select_streams", $"{info.Video.Index}", "-show_frames", "-read_intervals", "%+#2", "file:" + source],
+            line => json.AppendLine(line), null, cancel);
+        return info.WithFrames(json.ToString());
     }
 
     /// <returns>Pfad der neuen Datei.</returns>
@@ -41,9 +51,29 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         string source, int slot, Preset preset, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
         source = Path.GetFullPath(source);
+        // FFmpeg liest hier nur eine Kachel oder verliert die Transparenz. Lieber absagen als ein falsches Bild liefern.
+        if (Path.GetExtension(source).ToLowerInvariant() is ".heic" or ".heif" or ".avif")
+            throw new ConversionException("HEIC und AVIF werden noch nicht unterstützt");
+        // In Bildnamen hält FFmpeg diese Zeichen für Platzhalter einer Bildfolge.
+        if (Path.GetFullPath(source).IndexOfAny(['%', '*', '?', '{', '[']) >= 0 && ImageExtensions.Contains(Path.GetExtension(source)))
+        {
+            var copy = Path.Combine(Path.GetTempPath(), $"phr-{Guid.NewGuid():N}{Path.GetExtension(source)}");
+            File.Copy(source, copy);
+            try { return await ConvertAsync(copy, source, slot, preset, progress, cancel); }
+            finally { await TryDeleteAsync(copy); }
+        }
+        return await ConvertAsync(source, source, slot, preset, progress, cancel);
+    }
+
+    /// <param name="original">Bestimmt Name und Ordner der neuen Datei.</param>
+    private async Task<string> ConvertAsync(
+        string source, string original, int slot, Preset preset, IProgress<double>? progress, CancellationToken cancel)
+    {
         var info = await ProbeAsync(source, cancel);
+        if (info is { IsImage: true, Video: not null })
+            return await ConvertImageAsync(source, OutputFile.For(original, slot, ".png", DateTime.Now), preset, info.Video, cancel);
         var audioOnly = FfmpegArguments.IsAudioOnly(preset, info);
-        if (info.Video is null && info.Audio.Count == 0) throw new ConversionException("Keine Video- oder Audiodatei");
+        if (info.Video is null && info.Audio.Count == 0) throw new ConversionException("Keine Video-, Audio- oder Bilddatei");
         if (audioOnly && info.Audio.Count == 0) throw new ConversionException("Die Datei hat keine Tonspur");
 
         var peaks = new Dictionary<int, double>();
@@ -51,7 +81,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             if (FfmpegArguments.NeedsEncoding(preset, info, track))
                 peaks[track.Index] = await MeasurePeakAsync(source, track, cancel);
 
-        var destination = OutputFile.For(source, slot, audioOnly, DateTime.Now);
+        var destination = OutputFile.For(original, slot, audioOnly ? ".mp3" : ".mp4", DateTime.Now);
         // Erst nach erfolgreichem Ende bekommt die Datei ihren richtigen Namen.
         var partial = destination + ".part";
         try
@@ -80,6 +110,70 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         {
             await TryDeleteAsync(partial);
             throw;
+        }
+    }
+
+    /// <summary>Einzelbild nach denselben Größenregeln wie Video, immer als PNG. Denoising gibt es hier nie.</summary>
+    private async Task<string> ConvertImageAsync(string source, string destination, Preset preset, VideoStream picture, CancellationToken cancel)
+    {
+        if (preset.Video is not { } target) throw new ConversionException("Dieses Preset gibt nur Ton aus. Bilder brauchen ein Preset mit einer Größe.");
+        var (width, height) = picture.Rotated ? (picture.Height, picture.Width) : (picture.Width, picture.Height);
+        if ((long)width * height * 8 > Array.MaxLength) throw new ConversionException("Das Bild ist zu groß");
+
+        var deep = StillImage.IsDeep(picture.PixelFormat);
+        var image = new RawImage(width, height, deep, await ReadAllAsync(FfmpegArguments.DecodeImage(source, deep), cancel));
+        if (image.Data.Length != width * height * (deep ? 8 : 4)) throw new ConversionException("Das Bild lässt sich nicht lesen");
+        var transparent = image.HasTransparency;
+        var profile = StillImage.ColorProfileChunk(await ReadAllAsync(FfmpegArguments.ExtractProfile(source), cancel));
+
+        var (w, h) = FfmpegArguments.FitSize(target, picture.DisplayAspect);
+        var result = await Task.Run(() =>
+        {
+            if (preset.Superscale && Superscaler.ScaleFor(target, picture) is { } scale)
+            {
+                using var scaler = new Superscaler(scale, AllowSuperscalingOnCpu);
+                var (color, alpha) = StillImage.Split(image);
+                image = StillImage.Join(scaler.Enlarge(color, width, height), transparent ? scaler.Enlarge(alpha, width, height) : null,
+                    width * scale, height * scale);
+            }
+            return StillImage.Resize(image, w, h, cancel);
+        }, cancel);
+
+        var png = await ReadAllAsync(FfmpegArguments.EncodePng(result, transparent), cancel, result.Data);
+        var partial = destination + ".part";
+        try
+        {
+            await using (var file = File.Create(partial))
+            {
+                await file.WriteAsync(png.AsMemory(0, StillImage.AfterHeader), cancel);
+                await file.WriteAsync(profile, cancel);
+                await file.WriteAsync(png.AsMemory(StillImage.AfterHeader), cancel);
+            }
+            File.Move(partial, destination);
+            return destination;
+        }
+        catch
+        {
+            await TryDeleteAsync(partial);
+            throw;
+        }
+    }
+
+    /// <summary>Lässt FFmpeg laufen und gibt seine Standardausgabe zurück.</summary>
+    private async Task<byte[]> ReadAllAsync(IReadOnlyList<string> args, CancellationToken cancel, byte[]? input = null)
+    {
+        var output = new MemoryStream();
+        var writing = Task.CompletedTask;
+        await RunAsync(ffmpeg, args, null, null, cancel,
+            input: input is null ? null : stream => writing = WriteAsync(stream, input),
+            output: stream => stream.CopyToAsync(output));
+        await writing;
+        return output.ToArray();
+
+        static async Task WriteAsync(Stream stream, byte[] data)
+        {
+            try { await using (stream) await stream.WriteAsync(data); }
+            catch (IOException) { /* FFmpeg hat vorzeitig aufgehört, seine Meldung folgt über den Rückgabewert */ }
         }
     }
 

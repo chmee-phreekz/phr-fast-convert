@@ -117,9 +117,7 @@ public sealed class ConversionTests : IDisposable
         var text = Path.Combine(_folder, "notiz.txt");
         File.WriteAllText(text, "kein Video");
         await Assert.ThrowsAsync<ConversionException>(() => _converter.ConvertAsync(text, 1, Preset.Defaults[0]));
-        var image = Make("bild.png", $"{Picture("64x64")} -frames:v 1 -update 1");
-        await Assert.ThrowsAsync<ConversionException>(() => _converter.ConvertAsync(image, 1, Preset.Defaults[0]));
-        Assert.Equal(2, Directory.GetFiles(_folder).Length);
+        Assert.Single(Directory.GetFiles(_folder));
     }
 
     [Fact]

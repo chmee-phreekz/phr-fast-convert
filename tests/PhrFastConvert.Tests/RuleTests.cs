@@ -28,9 +28,9 @@ public class RuleTests
         var source = Path.Combine("ordner", "Mein.Film.mov");
         var time = new DateTime(2026, 12, 28, 9, 5, 0);
         var first = Path.Combine("ordner", "Mein.Film_P1_202612280905.mp4");
-        Assert.Equal(first, OutputFile.For(source, 1, false, time, _ => false));
-        Assert.Equal(Path.Combine("ordner", "Mein.Film_P1_202612280905_2.mp4"), OutputFile.For(source, 1, false, time, p => p == first));
-        Assert.EndsWith("_P5_202612280905.mp3", OutputFile.For(source, 5, true, time, _ => false));
+        Assert.Equal(first, OutputFile.For(source, 1, ".mp4", time, _ => false));
+        Assert.Equal(Path.Combine("ordner", "Mein.Film_P1_202612280905_2.mp4"), OutputFile.For(source, 1, ".mp4", time, p => p == first));
+        Assert.EndsWith("_P5_202612280905.mp3", OutputFile.For(source, 5, ".mp3", time, _ => false));
     }
 
     [Theory]

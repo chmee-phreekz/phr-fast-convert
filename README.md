@@ -1,6 +1,6 @@
 # phr-fast-convert
 
-Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
+Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit fünf frei einstellbaren Presets konvertiert.
 
 ![Oberfläche mit fünf farbigen Presets und den Einstellungen für Preset 1](docs/oberflaeche.png)
 
@@ -35,6 +35,7 @@ Die Pfade der neuen Dateien stehen in der Standardausgabe, Fortschritt und Fehle
 - Video wird immer MP4 mit H.264. Breiter als 16:9: Die Breite ist fest. Schmaler: Die Höhe ist fest. Pixel sind immer 1:1, kleinere Videos werden hochskaliert.
 - Bildrate: „Wie Original“ oder fest 23,976, 24, 25, 29,97, 30, 50, 59,94 oder 60. Das Ergebnis hat immer eine konstante Bildrate, auch wenn das Original eine variable hat. Bei Halbbildern (etwa 1080i50) ergibt „Wie Original“ 25 Bilder pro Sekunde, mit der Einstellung 50 bleibt die volle Bewegung erhalten.
 - Tonspuren: Passthrough lässt sie unverändert. AAC Stereo (160 kbit/s) normalisiert jede Spur auf einen Spitzenpegel von −3 dBFS. Tonformate, die nicht in MP4 passen, vor allem PCM, werden auch bei Passthrough zu AAC.
+- Bilder (PNG, JPEG, TIFF, WebP, BMP, GIF und weitere) folgen denselben Größenregeln und werden immer PNG. Transparenz, 16 Bit und das Farbprofil bleiben erhalten. Superscaling folgt dem Preset, Denoising gibt es bei Bildern nie. HEIC und AVIF gehen noch nicht. Ein animiertes GIF wird wie ein Video behandelt.
 - Reine Audiodateien und das Ziel „Nur Audio“ ergeben MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS. Bei mehreren Tonspuren zählt die erste.
 - Denoising (aus, leicht, stark) läuft immer als erster Schritt am unveränderten Original. Es nutzt den FFmpeg-Filter nlmeans, auf der Grafikkarte über Vulkan, sonst deutlich langsamer auf der CPU.
 - Superscaling vergrößert kleinere Videos mit Real-ESRGAN statt mit Lanczos. Es braucht eine Grafikkarte mit DirectX 12. Bei HDR und BT.2020 oder wenn das Bild nicht wächst, bleibt es bei Lanczos.
