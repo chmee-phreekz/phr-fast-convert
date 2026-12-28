@@ -31,6 +31,9 @@ jobs:
         run: dotnet test tests/PhrFastConvert.Tests
       - name: App bauen
         run: dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish/app
+      - name: Lizenzen beilegen
+        shell: pwsh
+        run: ./tools/lizenzen.ps1 -Ziel publish/app
       - name: App bedienen
         shell: pwsh
         run: ./tests/ui/bedienen.ps1 -App publish/app/phr-fast-convert.exe
@@ -43,3 +46,27 @@ jobs:
         with:
           name: phr-fast-convert-win-x64
           path: publish/app
+
+  # Jeder Stand in main mit einer neuen Versionsnummer wird automatisch zum Release.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: phr-fast-convert-win-x64
+          path: phr-fast-convert
+      - name: Release anlegen
+        run: |
+          tag="v$(sed -n 's:.*<InformationalVersion>\(.*\)</InformationalVersion>.*:\1:p' src/PhrFastConvert/PhrFastConvert.csproj)"
+          if [ "$tag" = v ]; then echo "Keine Versionsnummer gefunden"; exit 1; fi
+          known=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -qxF "$tag" <<< "$known"; then echo "$tag gibt es schon"; exit 0; fi
+          zip -qr "phr-fast-convert-$tag-win-x64.zip" phr-fast-convert
+          gh release create "$tag" "phr-fast-convert-$tag-win-x64.zip" --target "$GITHUB_SHA" --title "$tag" --notes-file docs/release.md
