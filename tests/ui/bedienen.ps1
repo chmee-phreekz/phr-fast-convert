@@ -48,8 +48,8 @@ try {
     Click 'Audio MP3'; Set-Color '#E3C23C'
     Photo 'nur-audio'
     Click 'FHD small'
-    Click 'UHD'
-    Click 'Big'
+    Click 'Ziel UHD'
+    Click 'Bitrate Big'
     Find 'UHD big' | Out-Null
     Set-Color 'f80'
     Click 'Denoising Leicht'

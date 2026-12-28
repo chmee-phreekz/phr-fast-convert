@@ -78,7 +78,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         }
         catch
         {
-            TryDelete(partial);
+            await TryDeleteAsync(partial);
             throw;
         }
     }
@@ -195,10 +195,18 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         while (await reader.ReadLineAsync() is { } line) onLine?.Invoke(line);
     }
 
-    private static void TryDelete(string path)
+    // Windows gibt die Datei nach dem Beenden von FFmpeg manchmal erst etwas später frei.
+    private static async Task TryDeleteAsync(string path)
     {
-        try { File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(100); }
+        }
     }
 
     [GeneratedRegex(@"Peak level dB:\s*(-?[\d.]+|-inf)")]

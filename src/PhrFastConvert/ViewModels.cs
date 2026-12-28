@@ -19,10 +19,10 @@ public abstract class Observable : INotifyPropertyChanged
     }
 }
 
-public sealed record Choice(string Name, string Detail, bool IsSelected, Action Select, string Group = "")
+public sealed record Choice(string Group, string Name, string Detail, bool IsSelected, Action Select)
 {
     /// <summary>Eindeutiger Name für Screenreader, etwa „Denoising Aus“.</summary>
-    public string SpokenName => $"{Group} {Name}".Trim();
+    public string SpokenName => $"{Group} {Name}";
 }
 
 public sealed class SlotViewModel(int number, Preset preset, Action changed) : Observable
@@ -74,29 +74,29 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
 
     public IEnumerable<Choice> Targets => Enum.GetValues<Target>().Select(t =>
         Preset.VideoTargets.TryGetValue(t, out var v)
-            ? Option(v.Name, $"{v.Width} × {v.Height}", Preset.Target == t, Preset with { Target = t })
-            : Option("Nur Audio", "MP3, 192 kbit/s", Preset.Target == t, Preset with { Target = t }));
+            ? Option("Ziel", v.Name, $"{v.Width} × {v.Height}", p => p with { Target = t })
+            : Option("Ziel", "Nur Audio", "MP3, 192 kbit/s", p => p with { Target = t }));
 
     public IEnumerable<Choice> Qualities => Enum.GetValues<Quality>().Select(q =>
-        Option(q.ToString(), $"{(Preset with { Quality = q }).VideoMbits} Mbit/s", Preset.Quality == q, Preset with { Quality = q }));
+        Option("Bitrate", q.ToString(), $"{(Preset with { Quality = q }).VideoMbits} Mbit/s", p => p with { Quality = q }));
 
     public IEnumerable<Choice> AudioModes =>
     [
-        Option("Passthrough", "Unverändert", Preset.Audio == AudioMode.Passthrough, Preset with { Audio = AudioMode.Passthrough }),
-        Option("AAC Stereo", "Normalisiert, 160 kbit/s", Preset.Audio == AudioMode.Aac, Preset with { Audio = AudioMode.Aac }),
+        Option("Ton", "Passthrough", "Unverändert", p => p with { Audio = AudioMode.Passthrough }),
+        Option("Ton", "AAC Stereo", "Normalisiert, 160 kbit/s", p => p with { Audio = AudioMode.Aac }),
     ];
 
     public IEnumerable<Choice> DenoiseLevels =>
     [
-        Switch("Denoising", "Aus", Preset.Denoise == Denoise.Off, Preset with { Denoise = Denoise.Off }),
-        Switch("Denoising", "Leicht", Preset.Denoise == Denoise.Light, Preset with { Denoise = Denoise.Light }),
-        Switch("Denoising", "Stark", Preset.Denoise == Denoise.Strong, Preset with { Denoise = Denoise.Strong }),
+        Option("Denoising", "Aus", "", p => p with { Denoise = Denoise.Off }),
+        Option("Denoising", "Leicht", "", p => p with { Denoise = Denoise.Light }),
+        Option("Denoising", "Stark", "", p => p with { Denoise = Denoise.Strong }),
     ];
 
     public IEnumerable<Choice> SuperscaleModes =>
     [
-        Switch("Superscaling", "Aus", !Preset.Superscale, Preset with { Superscale = false }),
-        Switch("Superscaling", "An", Preset.Superscale, Preset with { Superscale = true }),
+        Option("Superscaling", "Aus", "", p => p with { Superscale = false }),
+        Option("Superscaling", "An", "", p => p with { Superscale = true }),
     ];
 
     public string Info => Preset.Video is { } v
@@ -104,9 +104,9 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
           + (Preset.Audio == AudioMode.Passthrough ? " PCM-Ton wird zu AAC, weil MP4 ihn nicht zuverlässig abspielt." : "")
         : "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS.";
 
-    private Choice Switch(string group, string name, bool selected, Preset next) => new(name, "", selected, () => Set(next), group);
-
-    private Choice Option(string name, string detail, bool selected, Preset next) => new(name, detail, selected, () => Set(next));
+    // Die Änderung gilt immer für den aktuellen Stand. So geht nichts verloren, was sich seit dem Anzeigen geändert hat.
+    private Choice Option(string group, string name, string detail, Func<Preset, Preset> change) =>
+        new(group, name, detail, change(Preset) == Preset, () => Set(change(Preset)));
 
     private void Set(Preset next)
     {
