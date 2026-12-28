@@ -11,6 +11,18 @@ Windows-App, die Video- und Audiodateien per Drag & Drop mit fünf frei einstell
 
 Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_P1_202612282130.mp4`. Vorhandene Dateien werden nie überschrieben.
 
+## Kommandozeile
+
+`phr-fast-convert-cli.exe` liegt im selben Ordner und nutzt die Presets, die in der App eingestellt sind.
+
+```
+phr-fast-convert-cli --preset 1 "C:\Videos\Interview.mov"
+phr-fast-convert-cli --preset "FHD small" C:\Videos\*.mov
+phr-fast-convert-cli --list
+```
+
+Die Pfade der neuen Dateien stehen in der Standardausgabe, Fortschritt und Fehler in der Fehlerausgabe. Rückgabewert: 0 = alles fertig, 1 = mindestens eine Datei fehlgeschlagen, 2 = falscher Aufruf, 130 = abgebrochen.
+
 ## Regeln
 
 | Ziel | Größe | Big | Normal | Small |
@@ -36,12 +48,15 @@ Nötig ist das .NET-10-SDK.
 ```
 dotnet test tests/PhrFastConvert.Tests
 dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/app
+dotnet publish src/PhrFastConvert.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/app
 ```
 
 `ffmpeg.exe` und `ffprobe.exe` (samt DLLs) gehören in den Ordner `ffmpeg` neben der App oder in den PATH. Der Workflow unter `.github/workflows` baut das fertige Paket.
 
 ## Lizenz
 
-Der Code steht unter der MIT-Lizenz. Das beigelegte FFmpeg ist ein eigenes Programm unter der GPL, siehe `ffmpeg/LICENSE.txt` im Paket. Es stammt von [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), der Quellcode von [ffmpeg.org](https://ffmpeg.org).
+Der Code steht unter der MIT-Lizenz. Im fertigen Paket liegen die Lizenzen aller Bestandteile im Ordner `lizenzen`:
 
-Die Modelle für das Superscaling stammen aus [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (realesr-general-wdn-x4v3, BSD-3-Clause), siehe `LICENSE-Real-ESRGAN.txt`. `tools/build_realesrgan_onnx.py` erzeugt sie neu. Gerechnet wird mit ONNX Runtime (MIT) und DirectML von Microsoft.
+- **FFmpeg** ist ein eigenes Programm unter der GPL. Es stammt von [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). Genaue Version und Quellcode stehen in `ffmpeg/QUELLCODE.txt`.
+- **Real-ESRGAN** ([xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), realesr-general-wdn-x4v3, BSD-3-Clause) liefert die Modelle für das Superscaling. `tools/build_realesrgan_onnx.py` erzeugt sie neu.
+- **ONNX Runtime** und **.NET** stehen unter der MIT-Lizenz, **DirectML** unter den Lizenzbedingungen von Microsoft.

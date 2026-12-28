@@ -81,6 +81,15 @@ try {
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
     if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale) { throw 'Preset nicht gespeichert' }
+
+    # Dasselbe Preset über die Kommandozeile, mit den eben in der App gespeicherten Einstellungen.
+    $cli = Join-Path (Split-Path $App) 'phr-fast-convert-cli.exe'
+    & $cli --list
+    $result = & $cli --preset 1 $source
+    if ($LASTEXITCODE -ne 0) { throw "Kommandozeile endete mit $LASTEXITCODE" }
+    $stream = ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of csv=p=0 $result
+    Write-Host "Ergebnis: Kommandozeile $(Split-Path $result -Leaf) $stream"
+    if ("$stream" -ne 'h264,3840,2160,50/1 aac,0/0') { throw "Unerwartet: $stream" }
 }
 catch { Photo 'fehler'; throw }
 finally { if (!$process.HasExited) { $process.Kill() } }
