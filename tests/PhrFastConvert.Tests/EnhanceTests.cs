@@ -176,9 +176,10 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     }
 
     [Fact]
-    public void Reports_which_device_enlarges_the_picture()
+    public void Windows_enlarges_with_DirectML()
     {
-        using var scaler = new Superscaler(2, allowCpu: true);
-        log.WriteLine(scaler.Device);
+        if (!OperatingSystem.IsWindows()) return;
+        using var scaler = new Superscaler(2);
+        Assert.Equal("DirectML", scaler.Device);
     }
 }
