@@ -33,6 +33,46 @@ public class RuleTests
         Assert.EndsWith("_P5_202612280905.mp3", OutputFile.For(source, 5, true, time, _ => false));
     }
 
+    [Theory]
+    [InlineData("#ff8800", "#FF8800")]
+    [InlineData("  FF8800 ", "#FF8800")]
+    [InlineData("#f80", "#FF8800")]
+    [InlineData("#ff88", null)]
+    [InlineData("orange", null)]
+    [InlineData("", null)]
+    public void Hex_colors_are_read_as_pasted(string text, string? expected) =>
+        Assert.Equal(expected, HexColor.TryNormalize(text, out var hex) ? hex : null);
+
+    [Theory]
+    [InlineData("#FFE000", "#000000")]
+    [InlineData("#1030A0", "#FFFFFF")]
+    [InlineData(Preset.DefaultColor, "#FFFFFF")]
+    public void Text_stays_readable_on_any_color(string color, string text) => Assert.Equal(text, HexColor.TextOn(color));
+
+    [Fact]
+    public void Button_shows_the_important_settings()
+    {
+        var preset = new Preset(Target.Fhd, Quality.Small, AudioMode.Aac, FrameRate: FrameRate.Fps25);
+        Assert.Equal(["1920x1080 25fps", "small AAC"], preset.Summary);
+        Assert.Equal(["1280x720 Original-fps", "big Passthrough", "Denoise stark, Superscale"],
+            new Preset(Target.Hd, Quality.Big, AudioMode.Passthrough, "", Denoise.Strong, true).Summary);
+    }
+
+    [Theory]
+    [InlineData("2987/100", "30000/1001")]
+    [InlineData("4950/100", "50/1")]
+    [InlineData("43/1", "43/1")]
+    public void Average_rates_snap_to_common_ones(string average, string expected) => Assert.Equal(expected, FrameRates.Snap(average));
+
+    [Theory]
+    [InlineData(FrameRate.Fps50, false, "25/1")]   // Verdoppeln erst nach dem Vergrößern
+    [InlineData(FrameRate.Fps50, true, "50/1")]    // Halbbilder liefern echte 50 Bilder
+    [InlineData(FrameRate.Fps24, false, "24/1")]
+    [InlineData(FrameRate.Original, true, "25/1")]
+    public void Superscaling_never_computes_extra_frames(FrameRate rate, bool interlaced, string expected) =>
+        Assert.Equal(expected, FfmpegArguments.SuperscaleRate(Preset.Defaults[0] with { FrameRate = rate },
+            new(0, 640, 480, 1, false, interlaced, "", "")));
+
     [Fact]
     public void Presets_survive_saving_and_a_broken_file_gives_the_defaults()
     {
@@ -41,7 +81,7 @@ public class RuleTests
         Assert.Equal(Preset.Defaults, store.Load());
 
         var changed = Preset.Defaults.ToArray();
-        changed[2] = new(Target.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true);
+        changed[2] = new(Target.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true, "#FF8800", FrameRate.Fps50);
         store.Save(changed);
         Assert.Equal(changed, store.Load());
 

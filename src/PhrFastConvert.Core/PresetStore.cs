@@ -21,7 +21,7 @@ public sealed class PresetStore(string path)
         {
             var loaded = JsonSerializer.Deserialize<Preset?[]>(File.ReadAllText(path), Options) ?? [];
             return Preset.Defaults
-                .Select((standard, i) => loaded.ElementAtOrDefault(i) is { } p ? p with { Name = p.Name ?? "" } : standard)
+                .Select((standard, i) => loaded.ElementAtOrDefault(i) is { } p ? Repair(p) : standard)
                 .ToArray();
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -29,6 +29,12 @@ public sealed class PresetStore(string path)
             return Preset.Defaults;
         }
     }
+
+    private static Preset Repair(Preset p) => p with
+    {
+        Name = p.Name ?? "",
+        Color = HexColor.TryNormalize(p.Color, out var hex) ? hex : Preset.DefaultColor,
+    };
 
     public void Save(IEnumerable<Preset> presets)
     {

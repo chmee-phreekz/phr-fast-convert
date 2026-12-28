@@ -30,7 +30,7 @@ jobs:
       - name: Tests
         run: dotnet test tests/PhrFastConvert.Tests
       - name: App bauen
-        run: dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish/app
+        run: dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish/app
       - name: App bedienen
         shell: pwsh
         run: ./tests/ui/bedienen.ps1 -App publish/app/phr-fast-convert.exe

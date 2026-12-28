@@ -10,6 +10,11 @@ public sealed class ConversionException(string message) : Exception(message);
 /// <summary>Führt eine Konvertierung aus: Datei lesen, Pegel messen, umwandeln.</summary>
 public sealed partial class Converter(string ffmpeg, string ffprobe)
 {
+    private bool? _denoiseOnGpu;
+
+    /// <summary>Für Tests: Superscaling notfalls sehr langsam auf der CPU rechnen.</summary>
+    public bool AllowSuperscalingOnCpu { get; init; }
+
     /// <summary>Sucht FFmpeg im Unterordner "ffmpeg", neben der App und im PATH.</summary>
     public static Converter? Locate(string appFolder)
     {
@@ -51,18 +56,29 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         var partial = destination + ".part";
         try
         {
-            await RunAsync(ffmpeg, FfmpegArguments.Convert(source, partial, preset, info, peaks), line =>
+            void OnProgress(string line)
             {
                 if (info.DurationSeconds > 0 && line.StartsWith("out_time_us=", StringComparison.Ordinal)
                     && long.TryParse(line.AsSpan(12), CultureInfo.InvariantCulture, out var us))
                     progress?.Report(Math.Clamp(us / 1e6 / info.DurationSeconds, 0, 1));
-            }, null, cancel);
+            }
+
+            var denoise = audioOnly ? null : await DenoiseFilterAsync(preset, info.Video!, cancel);
+            if (!audioOnly && preset.Superscale && Superscaler.ScaleFor(preset.Video!, info.Video!) is { } scale)
+            {
+                var (w, h) = info.Video!.DisplaySize;
+                var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.SuperscaleRate(preset, info.Video));
+                await SuperscaleAsync(scale, w, h, FfmpegArguments.DecodeRaw(source, info.Video, denoise, raw.FrameRate),
+                    FfmpegArguments.Convert(source, partial, preset, info, peaks, raw: raw), OnProgress, cancel);
+            }
+            else
+                await RunAsync(ffmpeg, FfmpegArguments.Convert(source, partial, preset, info, peaks, denoise), OnProgress, null, cancel);
             File.Move(partial, destination);
             return destination;
         }
         catch
         {
-            TryDelete(partial);
+            await TryDeleteAsync(partial);
             throw;
         }
     }
@@ -79,8 +95,64 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         return peak;
     }
 
+    private async Task<DenoiseFilter?> DenoiseFilterAsync(Preset preset, VideoStream video, CancellationToken cancel)
+    {
+        if (preset.Denoise == Denoise.Off) return null;
+        _denoiseOnGpu ??= await DenoiseFilter.GpuWorksAsync(ffmpeg, cancel);
+        return DenoiseFilter.For(preset.Denoise, video, _denoiseOnGpu.Value);
+    }
+
+    /// <summary>Ein FFmpeg liest und entrauscht, das Netz vergrößert, ein zweites FFmpeg schreibt die Zieldatei.</summary>
+    private async Task SuperscaleAsync(
+        int scale, int width, int height, IReadOnlyList<string> decode, IReadOnlyList<string> encode,
+        Action<string> onProgress, CancellationToken cancel)
+    {
+        using var scaler = await Task.Run(() => new Superscaler(scale, AllowSuperscalingOnCpu), cancel);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        // Beide Prozesse geben ihre Datenströme hierher ab und laufen, bis das letzte Bild durch ist.
+        var decoded = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var encoder = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pumped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task Pump()
+        {
+            try
+            {
+                var frames = await scaler.PumpAsync(
+                    await decoded.Task.WaitAsync(stop.Token), await encoder.Task.WaitAsync(stop.Token), width, height, stop.Token);
+                if (frames == 0) throw new ConversionException("Das Video enthält keine lesbaren Bilder");
+            }
+            finally { pumped.TrySetResult(); }
+        }
+
+        async Task StopOthersOnError(Task step)
+        {
+            try { await step; }
+            catch { stop.Cancel(); throw; }
+        }
+
+        var steps = new[]
+        {
+            StopOthersOnError(RunAsync(ffmpeg, decode, null, null, stop.Token, output: s => { decoded.SetResult(s); return pumped.Task; })),
+            StopOthersOnError(RunAsync(ffmpeg, encode, onProgress, null, stop.Token, input: encoder.SetResult)),
+            StopOthersOnError(Pump()),
+        };
+        try { await Task.WhenAll(steps); }
+        catch (Exception)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var errors = steps.Select(s => s.Exception?.InnerException).Where(e => e is not null).ToArray();
+            // Die Meldung von FFmpeg erklärt mehr als die abgerissene Leitung dahinter.
+            throw errors.FirstOrDefault(e => e is ConversionException) ?? new ConversionException(
+                "Superscaling fehlgeschlagen: " + (errors.FirstOrDefault()?.Message ?? "unbekannter Fehler"));
+        }
+    }
+
+    /// <param name="input">Bekommt die Standardeingabe für rohe Daten und muss sie schließen.</param>
+    /// <param name="output">Bekommt die Standardausgabe für rohe Daten statt <paramref name="onOutput"/>.</param>
     private static async Task RunAsync(
-        string program, IReadOnlyList<string> args, Action<string>? onOutput, Action<string>? onError, CancellationToken cancel)
+        string program, IReadOnlyList<string> args, Action<string>? onOutput, Action<string>? onError, CancellationToken cancel,
+        Action<Stream>? input = null, Func<Stream, Task>? output = null)
     {
         cancel.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(program)
@@ -89,6 +161,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = input is not null,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
@@ -101,9 +174,10 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             catch (InvalidOperationException) { /* schon beendet */ }
         });
 
+        input?.Invoke(process.StandardInput.BaseStream);
         var lastError = "";
         await Task.WhenAll(
-            ReadLinesAsync(process.StandardOutput, onOutput),
+            output?.Invoke(process.StandardOutput.BaseStream) ?? ReadLinesAsync(process.StandardOutput, onOutput),
             ReadLinesAsync(process.StandardError, line =>
             {
                 if (!string.IsNullOrWhiteSpace(line)) lastError = line.Trim();
@@ -121,10 +195,18 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         while (await reader.ReadLineAsync() is { } line) onLine?.Invoke(line);
     }
 
-    private static void TryDelete(string path)
+    // Windows gibt die Datei nach dem Beenden von FFmpeg manchmal erst etwas später frei.
+    private static async Task TryDeleteAsync(string path)
     {
-        try { File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(100); }
+        }
     }
 
     [GeneratedRegex(@"Peak level dB:\s*(-?[\d.]+|-inf)")]

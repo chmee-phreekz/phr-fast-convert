@@ -15,6 +15,10 @@ function Find($name, $root = $script:window, $seconds = 15) {
     throw "Nicht gefunden: $name"
 }
 function Click($name) { (Find $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500 }
+function Set-Color($hex) {
+    (Find 'Hex-Farbe').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($hex)
+    Start-Sleep -Milliseconds 300
+}
 function Photo($name) {
     $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
     $image = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
@@ -22,23 +26,37 @@ function Photo($name) {
     $image.Save("$PWD/screenshots/$name.png")
 }
 
+Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
 $folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
 $source = Join-Path $folder.FullName 'Probe.mov'
-ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=20:r=25 -f lavfi -i sine=440:d=20 -c:v mpeg4 -c:a pcm_s16le $source
+ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=10:r=25 -f lavfi -i sine=440:d=10 -c:v mpeg4 -c:a pcm_s16le $source
 
 $process = Start-Process $App -PassThru
 try {
-    for ($i = 0; $i -lt 150 -and !$process.MainWindowHandle; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
-    if (!$process.MainWindowHandle) { throw 'Kein Fenster' }
+    for ($i = 0; $i -lt 150 -and $process.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
+    if ($process.MainWindowHandle -eq 0) { throw 'Kein Fenster' }
     $window = $auto::FromHandle($process.MainWindowHandle)
     Start-Sleep 1
     Photo '1-start'
     $closed = $window.Current.BoundingRectangle.Height
 
-    Click 'FHD small'
-    Click 'UHD'
-    Click 'Big'
+    [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
+    Click 'FHD big'; Set-Color '#2F9E8F'
+    Click 'UHD normal'; Set-Color '#5B6EE1'
+    Click 'HD small'; Set-Color '#C2478D'
+    Click 'Audio MP3'; Set-Color '#E3C23C'
+    Photo 'nur-audio'
+    Click 'FHD small'; Set-Color '#FF8800'; Click 'Bildrate 25'
+    Photo 'readme'
+    Click 'Bildrate 50'
+    Click 'Ziel UHD'
+    Click 'Bitrate Big'
     Find 'UHD big' | Out-Null
+    Set-Color 'f80'
+    Click 'Denoising Leicht'
+    Click 'Superscaling An'
+    Click 'Superscaling Aus'
     Photo '2-einstellen'
     if ($window.Current.BoundingRectangle.Height -le $closed) { throw 'Einstellungen nicht sichtbar' }
 
@@ -55,14 +73,14 @@ try {
     for ($i = 0; $i -lt 480 -and !($output = Get-ChildItem $folder -Filter 'Probe_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
     if (!$output) { throw 'Keine Ausgabedatei' }
     Photo '4-fertig'
-    $stream = ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 $output[0].FullName
+    $stream = ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of csv=p=0 $output[0].FullName
     Write-Host "Ergebnis: $($output[0].Name) $stream"
-    if ("$stream" -ne 'h264,3840,2160 aac') { throw "Unerwartet: $stream" }
+    if ("$stream" -ne 'h264,3840,2160,50/1 aac,0/0') { throw "Unerwartet: $stream" }
 
     Start-Sleep 5
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
-    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big') { throw 'Preset nicht gespeichert' }
+    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale) { throw 'Preset nicht gespeichert' }
 }
 catch { Photo 'fehler'; throw }
 finally { if (!$process.HasExited) { $process.Kill() } }

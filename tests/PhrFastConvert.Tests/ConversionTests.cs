@@ -58,6 +58,33 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal((1280, 720, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
     }
 
+    // Drei Sekunden: erst 30, dann 10 Bilder pro Sekunde. Die Zeitstempel sind also ungleichmäßig.
+    private string MakeVariable() => Make("vfr.mkv",
+        "-f lavfi -i testsrc2=s=320x180:d=3:r=30 -vf select='lt(t,1)+not(mod(n,3))' -fps_mode vfr -c:v mpeg4");
+
+    [Theory]
+    [InlineData(FrameRate.Original)]
+    [InlineData(FrameRate.Fps25)]
+    [InlineData(FrameRate.Fps5994)]
+    public async Task Output_always_has_a_constant_frame_rate(FrameRate rate)
+    {
+        var source = MakeVariable();
+        var video = (await _converter.ProbeAsync(source)).Video!;
+        var (info, _, path) = await Run(source, new(Target.Hd, Quality.Small, AudioMode.Aac, FrameRate: rate));
+
+        var expected = FrameRates.Value(FrameRates.Target(rate, video));
+        Assert.Equal(expected, FrameRates.Value(info.Video!.FrameRate), 2);
+        Assert.InRange(info.DurationSeconds, 2.9, 3.2);
+
+        var start = new ProcessStartInfo("ffprobe") { UseShellExecute = false, RedirectStandardOutput = true };
+        foreach (var a in "-v error -select_streams v -show_entries packet=pts_time -of csv=p=0".Split(' ')) start.ArgumentList.Add(a);
+        start.ArgumentList.Add("file:" + path);
+        using var p = Process.Start(start)!;
+        var times = p.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => double.Parse(t.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture)).Order().ToArray();
+        Assert.All(times.Zip(times.Skip(1), (a, b) => b - a), gap => Assert.Equal(1 / expected, gap, 3));
+    }
+
     [Fact]
     public async Task Passthrough_leaves_aac_untouched_and_replaces_pcm()
     {

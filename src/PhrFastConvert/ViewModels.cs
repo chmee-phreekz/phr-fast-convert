@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Windows.Threading;
 using PhrFastConvert.Core;
 
 namespace PhrFastConvert;
@@ -11,13 +12,23 @@ public abstract class Observable : INotifyPropertyChanged
 
     /// <summary>Meldet alle Eigenschaften als geändert. Bei so wenigen Feldern ist das am einfachsten.</summary>
     protected void Changed() => PropertyChanged?.Invoke(this, new(null));
+
+    protected void Changed(params string[] names)
+    {
+        foreach (var name in names) PropertyChanged?.Invoke(this, new(name));
+    }
 }
 
-public sealed record Choice(string Name, string Detail, bool IsSelected, Action Select);
+public sealed record Choice(string Group, string Name, string Detail, bool IsSelected, Action Select)
+{
+    /// <summary>Eindeutiger Name für Screenreader, etwa „Denoising Aus“.</summary>
+    public string SpokenName => $"{Group} {Name}";
+}
 
 public sealed class SlotViewModel(int number, Preset preset, Action changed) : Observable
 {
     private bool _isOpen, _isDropTarget;
+    private string _hexText = preset.Color;
 
     public int Number => number;
     public string Label => $"P{number}";
@@ -31,18 +42,64 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
     public bool HasNoName => Preset.Name.Length == 0;
     public bool IsVideo => Preset.Video is not null;
 
+    public string TextColor => HexColor.TextOn(Preset.Color);
+    public bool HexIsValid => HexColor.TryNormalize(_hexText, out _);
+
+    /// <summary>Farbe aus dem Colorpicker.</summary>
+    public string Color { get => Preset.Color; set { _hexText = value; SetColor(value); } }
+
+    /// <summary>Text im Hex-Feld. Er bleibt beim Tippen unangetastet, auch wenn er noch keine Farbe ergibt.</summary>
+    public string HexText
+    {
+        get => _hexText;
+        set
+        {
+            _hexText = value;
+            SetColor(HexColor.TryNormalize(value, out var hex) ? hex : Preset.Color);
+        }
+    }
+
+    public void ResetHexText()
+    {
+        _hexText = Preset.Color;
+        Changed(nameof(HexText), nameof(HexIsValid));
+    }
+
+    private void SetColor(string hex)
+    {
+        Preset = Preset with { Color = hex };
+        Changed(nameof(Preset), nameof(Color), nameof(TextColor), nameof(HexText), nameof(HexIsValid));
+        changed();
+    }
+
     public IEnumerable<Choice> Targets => Enum.GetValues<Target>().Select(t =>
         Preset.VideoTargets.TryGetValue(t, out var v)
-            ? Option(v.Name, $"{v.Width} × {v.Height}", Preset.Target == t, Preset with { Target = t })
-            : Option("Nur Audio", "MP3, 192 kbit/s", Preset.Target == t, Preset with { Target = t }));
+            ? Option("Ziel", v.Name, $"{v.Width} × {v.Height}", p => p with { Target = t })
+            : Option("Ziel", "Nur Audio", "MP3, 192 kbit/s", p => p with { Target = t }));
 
     public IEnumerable<Choice> Qualities => Enum.GetValues<Quality>().Select(q =>
-        Option(q.ToString(), $"{(Preset with { Quality = q }).VideoMbits} Mbit/s", Preset.Quality == q, Preset with { Quality = q }));
+        Option("Bitrate", q.ToString(), $"{(Preset with { Quality = q }).VideoMbits} Mbit/s", p => p with { Quality = q }));
+
+    public IEnumerable<Choice> Rates => Enum.GetValues<FrameRate>().Select(r =>
+        Option("Bildrate", FrameRates.Name(r), "", p => p with { FrameRate = r }));
 
     public IEnumerable<Choice> AudioModes =>
     [
-        Option("Passthrough", "Unverändert", Preset.Audio == AudioMode.Passthrough, Preset with { Audio = AudioMode.Passthrough }),
-        Option("AAC Stereo", "Normalisiert, 160 kbit/s", Preset.Audio == AudioMode.Aac, Preset with { Audio = AudioMode.Aac }),
+        Option("Ton", "Passthrough", "Unverändert", p => p with { Audio = AudioMode.Passthrough }),
+        Option("Ton", "AAC Stereo", "Normalisiert, 160 kbit/s", p => p with { Audio = AudioMode.Aac }),
+    ];
+
+    public IEnumerable<Choice> DenoiseLevels =>
+    [
+        Option("Denoising", "Aus", "", p => p with { Denoise = Denoise.Off }),
+        Option("Denoising", "Leicht", "", p => p with { Denoise = Denoise.Light }),
+        Option("Denoising", "Stark", "", p => p with { Denoise = Denoise.Strong }),
+    ];
+
+    public IEnumerable<Choice> SuperscaleModes =>
+    [
+        Option("Superscaling", "Aus", "", p => p with { Superscale = false }),
+        Option("Superscaling", "An", "", p => p with { Superscale = true }),
     ];
 
     public string Info => Preset.Video is { } v
@@ -50,7 +107,9 @@ public sealed class SlotViewModel(int number, Preset preset, Action changed) : O
           + (Preset.Audio == AudioMode.Passthrough ? " PCM-Ton wird zu AAC, weil MP4 ihn nicht zuverlässig abspielt." : "")
         : "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS.";
 
-    private Choice Option(string name, string detail, bool selected, Preset next) => new(name, detail, selected, () => Set(next));
+    // Die Änderung gilt immer für den aktuellen Stand. So geht nichts verloren, was sich seit dem Anzeigen geändert hat.
+    private Choice Option(string group, string name, string detail, Func<Preset, Preset> change) =>
+        new(group, name, detail, change(Preset) == Preset, () => Set(change(Preset)));
 
     private void Set(Preset next)
     {
@@ -94,12 +153,14 @@ public sealed class MainViewModel : Observable
     private readonly Converter? _converter;
     private CancellationTokenSource? _cancel;
     private Task _work = Task.CompletedTask;
+    private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
     public MainViewModel(PresetStore store, Converter? converter)
     {
         _store = store;
         _converter = converter;
-        Slots = store.Load().Select((p, i) => new SlotViewModel(i + 1, p, Save)).ToArray();
+        Slots = store.Load().Select((p, i) => new SlotViewModel(i + 1, p, SaveSoon)).ToArray();
+        _saveTimer.Tick += (_, _) => SaveNow();
     }
 
     public IReadOnlyList<SlotViewModel> Slots { get; }
@@ -190,8 +251,17 @@ public sealed class MainViewModel : Observable
         Changed();
     }
 
-    private void Save()
+    // Beim Ziehen im Colorpicker kommen viele Änderungen. Gespeichert wird erst nach einer kurzen Pause.
+    private void SaveSoon()
     {
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    public void SaveNow()
+    {
+        if (!_saveTimer.IsEnabled) return;
+        _saveTimer.Stop();
         try { _store.Save(Slots.Select(s => s.Preset)); _saveError = ""; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _saveError = " Presets nicht gespeichert: " + e.Message; }
     }
