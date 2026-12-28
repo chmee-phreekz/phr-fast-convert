@@ -32,10 +32,7 @@ jobs:
       - name: App bauen
         shell: pwsh
         run: |
-          foreach ($projekt in 'PhrFastConvert', 'PhrFastConvert.Cli') {
-            dotnet publish "src/$projekt" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish/app
-            if ($LASTEXITCODE) { exit 1 }
-          }
+          dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish/app
       - name: Lizenzen beilegen
         shell: pwsh
         run: ./tools/lizenzen.ps1 -Ziel publish/app

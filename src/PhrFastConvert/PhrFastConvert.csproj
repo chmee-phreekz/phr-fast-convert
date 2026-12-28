@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
+    <OutputType>Exe</OutputType>
+    <!-- Sonst macht das SDK aus jeder WPF-App ein Programm ohne Konsole, siehe Program.cs -->
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <StartupObject>PhrFastConvert.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

@@ -15,15 +15,17 @@ Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_
 
 ## Kommandozeile
 
-`phr-fast-convert-cli.exe` liegt im selben Ordner und nutzt die Presets, die in der App eingestellt sind.
+Dieselbe `phr-fast-convert.exe` arbeitet mit Argumenten als Kommandozeile, ohne Argumente öffnet sie das Fenster. Sie nutzt die Presets, die in der App eingestellt sind. Bis v0.52 gab es dafür eine eigene `phr-fast-convert-cli.exe`.
 
 ```
-phr-fast-convert-cli --preset 1 "C:\Videos\Interview.mov"
-phr-fast-convert-cli --preset "FHD small" C:\Videos\*.mov
-phr-fast-convert-cli --list
+phr-fast-convert --preset 1 "C:\Videos\Interview.mov"
+phr-fast-convert --preset "FHD small" C:\Videos\*.mov
+phr-fast-convert --list
 ```
 
 Die Pfade der neuen Dateien stehen in der Standardausgabe, Fortschritt und Fehler in der Fehlerausgabe. Rückgabewert: 0 = alles fertig, 1 = mindestens eine Datei fehlgeschlagen, 2 = falscher Aufruf, 130 = abgebrochen.
+
+Vor Windows 11 24H2 blitzt beim Doppelklick auf die App kurz ein schwarzes Konsolenfenster auf. Das ist harmlos.
 
 ## Regeln
 
@@ -56,7 +58,6 @@ Nötig ist das .NET-10-SDK.
 ```
 dotnet test tests/PhrFastConvert.Tests
 dotnet publish src/PhrFastConvert -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/app
-dotnet publish src/PhrFastConvert.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/app
 ```
 
 `ffmpeg.exe` und `ffprobe.exe` (samt DLLs) gehören in den Ordner `ffmpeg` neben der App oder in den PATH. Der Workflow unter `.github/workflows` baut das fertige Paket.

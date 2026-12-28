@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using PhrFastConvert.Cli;
 using PhrFastConvert.Core;
 using Xunit;
 
