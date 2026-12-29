@@ -6,6 +6,9 @@ namespace PhrFastConvert.Core;
 /// <param name="Name">So heißt er in der Oberfläche.</param>
 public sealed record GpuEncoder(string Name, string Suffix, string PixelFormat, IReadOnlyList<string> Options)
 {
+    /// <summary>Kürzel für den Fensterkopf.</summary>
+    public string Label => Suffix.ToUpperInvariant();
+
     // Reihenfolge: eigene Grafikkarten vor der im Prozessor eingebauten.
     public static readonly IReadOnlyList<GpuEncoder> All =
     [
@@ -25,7 +28,7 @@ public sealed record GpuEncoder(string Name, string Suffix, string PixelFormat, 
         return null;
     }
 
-    private static async Task<bool> WorksAsync(string ffmpeg, GpuEncoder encoder, VideoCodec codec, int width, int height, CancellationToken cancel)
+    internal static async Task<bool> WorksAsync(string ffmpeg, GpuEncoder encoder, VideoCodec codec, int width, int height, CancellationToken cancel)
     {
         var start = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         foreach (var a in (string[])["-hide_banner", "-nostdin", "-f", "lavfi", "-i", $"color=black:s={width}x{height}:r=25", "-frames:v", "5",

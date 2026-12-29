@@ -16,7 +16,7 @@ public sealed class ImageTests : IDisposable
     {
         var suffix = OperatingSystem.IsWindows() ? ".exe" : "";
         var folder = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).First(f => File.Exists(Path.Combine(f, "ffmpeg" + suffix)));
-        return new(Path.Combine(folder, "ffmpeg" + suffix), Path.Combine(folder, "ffprobe" + suffix)) { AllowSuperscalingOnCpu = true };
+        return new(Path.Combine(folder, "ffmpeg" + suffix), Path.Combine(folder, "ffprobe" + suffix));
     }
 
     private static byte[] Ffmpeg(byte[]? input, params string[] args)

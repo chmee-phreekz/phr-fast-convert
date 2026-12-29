@@ -10,11 +10,8 @@ public sealed class ConversionException(string message) : Exception(message);
 /// <summary>Führt eine Konvertierung aus: Datei lesen, Pegel messen, umwandeln.</summary>
 public sealed partial class Converter(string ffmpeg, string ffprobe)
 {
-    private bool? _denoiseOnGpu;
+    private (bool Searched, GpuDevice? Gpu) _denoiser;
     private readonly Dictionary<(VideoCodec Codec, int Width, int Height), GpuEncoder?> _gpuEncoders = [];
-
-    /// <summary>Für Tests: Superscaling notfalls sehr langsam auf der CPU rechnen.</summary>
-    public bool AllowSuperscalingOnCpu { get; init; }
 
     /// <summary>Sucht FFmpeg im Unterordner "ffmpeg", neben der App und im PATH.</summary>
     public static Converter? Locate(string appFolder)
@@ -28,6 +25,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             .Select(tools => new Converter(tools.Ffmpeg, tools.Ffprobe))
             .FirstOrDefault();
     }
+
+    public Task<Hardware> DetectHardwareAsync(CancellationToken cancel = default) => Hardware.DetectAsync(ffmpeg, cancel);
 
     public static readonly IReadOnlySet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif", ".tga", ".jp2", ".jxl", ".psd", ".exr" };
@@ -64,7 +63,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     public async Task<string> ConvertAsync(
         string source, int slot, Preset preset, IProgress<double>? progress = null, CancellationToken cancel = default,
         StageMeter? meter = null, Action<MediaInfo>? onInfo = null,
-        Action<string>? onEncoder = null)
+        Action<string>? onEncoder = null, Action? onSlowSuperscale = null)
     {
         source = Path.GetFullPath(source);
         // FFmpeg liest hier nur eine Kachel oder verliert die Transparenz. Lieber absagen als ein falsches Bild liefern.
@@ -75,23 +74,23 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         {
             var copy = Path.Combine(Path.GetTempPath(), $"phr-{Guid.NewGuid():N}{Path.GetExtension(source)}");
             File.Copy(source, copy);
-            try { return await ConvertAsync(copy, source, slot, preset, progress, cancel, meter, onInfo, onEncoder); }
+            try { return await ConvertAsync(copy, source, slot, preset, progress, cancel, meter, onInfo, onEncoder, onSlowSuperscale); }
             finally { await TryDeleteAsync(copy); }
         }
-        return await ConvertAsync(source, source, slot, preset, progress, cancel, meter, onInfo, onEncoder);
+        return await ConvertAsync(source, source, slot, preset, progress, cancel, meter, onInfo, onEncoder, onSlowSuperscale);
     }
 
     /// <param name="original">Bestimmt Name und Ordner der neuen Datei.</param>
     private async Task<string> ConvertAsync(
         string source, string original, int slot, Preset preset, IProgress<double>? progress, CancellationToken cancel,
-        StageMeter? meter, Action<MediaInfo>? onInfo, Action<string>? onEncoder)
+        StageMeter? meter, Action<MediaInfo>? onInfo, Action<string>? onEncoder, Action? onSlowSuperscale)
     {
         var info = await ProbeAsync(source, cancel);
         onInfo?.Invoke(info);
         if (info.Video is not null && preset.SizeIsMissing)
             throw new ConversionException($"The size “{preset.Target}” is not in {SizeConfig.FileName}. Please choose another one in the preset.");
         if (info is { IsImage: true, Video: not null })
-            return await ConvertImageAsync(source, OutputFile.For(original, slot, ".png", DateTime.Now), preset, info.Video, cancel);
+            return await ConvertImageAsync(source, OutputFile.For(original, slot, ".png", DateTime.Now), preset, info.Video, onSlowSuperscale, cancel);
         var audioOnly = FfmpegArguments.IsAudioOnly(preset, info);
         if (info.Video is null && info.Audio.Count == 0) throw new ConversionException("Not a video, audio or image file");
         if (audioOnly && info.Audio.Count == 0) throw new ConversionException("The file has no audio track");
@@ -127,7 +126,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
                 var (w, h) = info.Video!.DisplaySize;
                 var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.SuperscaleRate(preset, info.Video), preset.Codec == VideoCodec.X265TenBit);
                 await SuperscaleAsync(scale, raw.Deep, w, h, FfmpegArguments.DecodeRaw(source, preset, info.Video, denoise, raw.FrameRate),
-                    FfmpegArguments.Convert(source, partial, preset, info, peaks, raw: raw, encoder: encoder), OnProgress, meter, encoder is not null, cancel);
+                    FfmpegArguments.Convert(source, partial, preset, info, peaks, raw: raw, encoder: encoder), OnProgress, meter, encoder is not null, onSlowSuperscale, cancel);
             }
             else
                 await RunAsync(ffmpeg, FfmpegArguments.Convert(source, partial, preset, info, peaks, denoise, encoder: encoder), OnProgress, Bench(meter), cancel, watch: p => meter?.Watch(p, StageMeter.Role.Both, encoder is not null));
@@ -142,7 +141,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     }
 
     /// <summary>Einzelbild nach denselben Größenregeln wie Video, immer als PNG. Denoising gibt es hier nie.</summary>
-    private async Task<string> ConvertImageAsync(string source, string destination, Preset preset, VideoStream picture, CancellationToken cancel)
+    private async Task<string> ConvertImageAsync(string source, string destination, Preset preset, VideoStream picture, Action? onSlowSuperscale, CancellationToken cancel)
     {
         if (preset.IsAudioOnly) throw new ConversionException("This preset is audio only. Images need a preset with a size.");
         var (width, height) = picture.Rotated ? (picture.Height, picture.Width) : (picture.Width, picture.Height);
@@ -159,7 +158,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         {
             if (Superscaler.ScaleFor(preset, picture) is { } scale)
             {
-                using var scaler = new Superscaler(scale, AllowSuperscalingOnCpu);
+                using var scaler = new Superscaler(scale);
+                if (!scaler.OnGpu) onSlowSuperscale?.Invoke();
                 var (color, alpha) = StillImage.Split(image);
                 image = StillImage.Join(scaler.Enlarge(color, width, height), transparent ? scaler.Enlarge(alpha, width, height) : null,
                     width * scale, height * scale);
@@ -218,6 +218,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         return peak;
     }
 
+    public const string SlowSuperscale = "No graphics card with DirectX 12 found, superscaling on the CPU. This takes much longer.";
+
     /// <summary>Meldung, wenn das Preset die Grafikkarte verlangt, aber keine das Video kodieren kann.</summary>
     public const string CpuFallback = "CPU (no suitable GPU encoder found)";
 
@@ -232,9 +234,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     private async Task<DenoiseFilter?> DenoiseFilterAsync(Preset preset, VideoStream video, CancellationToken cancel)
     {
         if (preset.Denoise == Denoise.Off) return null;
-        if (preset.Denoise == Denoise.Fast) return DenoiseFilter.For(Denoise.Fast, video, useGpu: false);
-        _denoiseOnGpu ??= await DenoiseFilter.GpuWorksAsync(ffmpeg, cancel);
-        return DenoiseFilter.For(preset.Denoise, video, _denoiseOnGpu.Value);
+        if (preset.Denoise != Denoise.Fast && !_denoiser.Searched) _denoiser = (true, await DenoiseFilter.FindGpuAsync(ffmpeg, cancel));
+        return DenoiseFilter.For(preset.Denoise, video, _denoiser.Gpu);
     }
 
     // Zeit des Denoisings auf der Grafikkarte. In der Rechenzeit der CPU taucht sie nicht auf.
@@ -244,9 +245,10 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     /// <summary>Ein FFmpeg liest und entrauscht, das Netz vergrößert, ein zweites FFmpeg schreibt die Zieldatei.</summary>
     private async Task SuperscaleAsync(
         int scale, bool deep, int width, int height, IReadOnlyList<string> decode, IReadOnlyList<string> encode,
-        Action<string> onProgress, StageMeter? meter, bool gpuEncodes, CancellationToken cancel)
+        Action<string> onProgress, StageMeter? meter, bool gpuEncodes, Action? onSlowSuperscale, CancellationToken cancel)
     {
-        using var scaler = await Task.Run(() => new Superscaler(scale, AllowSuperscalingOnCpu, deep), cancel);
+        using var scaler = await Task.Run(() => new Superscaler(scale, deep), cancel);
+        if (!scaler.OnGpu) onSlowSuperscale?.Invoke();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         // Beide Prozesse geben ihre Datenströme hierher ab und laufen, bis das letzte Bild durch ist.
         var decoded = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -21,10 +21,11 @@ public partial class MainWindow : Window
         // Auf kleinen Bildschirmen wird gescrollt, statt über den Rand hinauszuwachsen.
         MaxHeight = SystemParameters.WorkArea.Height;
         SourceInitialized += (_, _) => UseDarkTitleBar();
+        Loaded += async (_, _) => await _model.DetectHardwareAsync();
         SizeChanged += (_, _) => KeepOnScreen();
         Closing += (_, e) =>
         {
-            if (_model.IsRunning && MessageBox.Show(this, "A conversion is still running. Cancel it and quit?", Title,
+            if (_model.IsRunning && MessageBox.Show(this, "A conversion is still running. Cancel it and quit?", "phr-fast-convert",
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 e.Cancel = true;
             else if (_model.IsRunning)

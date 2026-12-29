@@ -133,6 +133,41 @@ public class RuleTests
         Assert.Equal(expected, SourceSummary.Of(info, Preset.Defaults[0] with { Codec = codec }).Range);
     }
 
+    [Theory]
+    [InlineData("NVENC · Vulkan · DX12", true)]
+    [InlineData("NVENC · AMF · OpenCL · DX12", true)]
+    [InlineData("AMF · QSV", false)]
+    [InlineData("CPU only", false)]
+    public void Hardware_is_shown_with_short_labels(string label, bool superscale)
+    {
+        var hardware = Hardware.Parse(label);
+        Assert.Equal((label, superscale), (hardware.Label, hardware.DirectX12));
+    }
+
+    // Sebastians Laptops und ein Rechner ohne Grafikkarte. Die eingebaute Karte steht oft an erster Stelle.
+    [Theory]
+    [InlineData("RTX 3060 Laptop, old Radeon, no Vulkan",
+        "", "0.0: AMD Accelerated Parallel Processing / gfx90c|1.0: NVIDIA CUDA / NVIDIA GeForce RTX 3060 Laptop GPU",
+        "opencl=gpu:1.0 opencl=gpu:0.0")]
+    [InlineData("RTX 3060 Laptop, old Radeon, Vulkan only on the RTX",
+        "0: NVIDIA GeForce RTX 3060 Laptop GPU (discrete) (0x2520)", "0.0: AMD Accelerated Parallel Processing / AMD Radeon(TM) Graphics",
+        "vulkan=gpu:0 opencl=gpu:0.0")]
+    [InlineData("RTX 5070 Laptop, Radeon 880M",
+        "0: AMD Radeon(TM) 880M Graphics (integrated) (0x150e)|1: NVIDIA GeForce RTX 5070 Laptop GPU (discrete) (0x2d18)",
+        "0.0: AMD Accelerated Parallel Processing / AMD Radeon(TM) 880M Graphics|1.0: NVIDIA CUDA / NVIDIA GeForce RTX 5070 Laptop GPU",
+        "vulkan=gpu:1 opencl=gpu:1.0 vulkan=gpu:0 opencl=gpu:0.0")]
+    [InlineData("CPU only",
+        "0: llvmpipe (LLVM 20.1.2, 256 bits) (software) (0x0)", "0.0: Portable Computing Language / cpu-znver3-AMD Ryzen 5 5600H", "")]
+    [InlineData("Nothing at all", "", "", "")]
+    public void The_strongest_graphics_card_is_tried_first(string computer, string vulkan, string openCl, string expected)
+    {
+        static string Log(string api, string lines) => $"[{api} @ 000001] GPU listing:\r\n"
+            + string.Concat(lines.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(l => $"[{api} @ 000001]     {l}\r\n"))
+            + $"[{api} @ 000001] Device 0 selected: something (integrated) (0x1)\r\n";
+        var found = string.Join(" ", GpuDevice.Rank(Log("Vulkan", vulkan), Log("OpenCL", openCl)).Select(d => d.Argument));
+        Assert.True(expected == found, $"{computer}: {found}");
+    }
+
     [Fact]
     public void Codec_is_readable_on_the_button()
     {

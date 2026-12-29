@@ -16,9 +16,9 @@ public sealed class Superscaler : IDisposable
     private readonly int _scale;
     private readonly bool _deep;
 
-    /// <param name="allowCpu">Für Tests. Auf der CPU dauert ein FullHD-Bild viele Sekunden.</param>
+    /// <summary>Nimmt die stärkste Grafikkarte mit DirectX 12. Gibt es keine, rechnet die CPU, dann dauert ein Bild oft mehrere Sekunden.</summary>
     /// <param name="deep">Bilder mit 16 statt 8 Bit pro Farbe.</param>
-    public Superscaler(int scale, bool allowCpu = false, bool deep = false)
+    public Superscaler(int scale, bool deep = false)
     {
         _scale = scale;
         _deep = deep;
@@ -34,11 +34,22 @@ public sealed class Superscaler : IDisposable
         }
         catch (Exception e) when (e is OnnxRuntimeException or EntryPointNotFoundException or DllNotFoundException)
         {
-            if (!allowCpu) throw new ConversionException("Superscaling needs a graphics card with DirectX 12: " + e.Message);
             using var options = Options();
             _session = new(model, options);
             Device = "CPU";
         }
+    }
+
+    /// <summary>Lädt das kleine Netz und vergrößert ein winziges Bild. Klappt das nicht, fehlt eine passende Grafikkarte.</summary>
+    public static bool IsSupported()
+    {
+        try
+        {
+            using var scaler = new Superscaler(2);
+            scaler.Enlarge(new byte[16 * 16 * 3], 16, 16);
+            return scaler.OnGpu;
+        }
+        catch (Exception e) when (e is OnnxRuntimeException) { return false; }
     }
 
     private static byte[] Resource(string name)
@@ -50,6 +61,7 @@ public sealed class Superscaler : IDisposable
     }
 
     public string Device { get; }
+    public bool OnGpu => Device != "CPU";
 
     /// <summary>2 oder 4, oder null, wenn das Bild nicht wächst.</summary>
     public static int? ScaleFor(Preset preset, VideoStream video)

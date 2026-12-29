@@ -93,6 +93,10 @@ public sealed class CommandLine(
                     if (name != Converter.CpuFallback) return;
                     progress?.Clear();
                     messages.WriteLine($"{Path.GetFileName(file)}: No suitable GPU encoder found, using the CPU.");
+                }, onSlowSuperscale: () =>
+                {
+                    progress?.Clear();
+                    messages.WriteLine($"{Path.GetFileName(file)}: {Converter.SlowSuperscale}");
                 });
                 progress?.Clear();
                 output.WriteLine(result);

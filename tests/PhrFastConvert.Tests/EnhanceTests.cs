@@ -20,7 +20,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         var folder = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator)
             .First(f => File.Exists(Path.Combine(f, "ffmpeg")) || File.Exists(Path.Combine(f, "ffmpeg.exe")));
         var suffix = OperatingSystem.IsWindows() ? ".exe" : "";
-        return new(Path.Combine(folder, "ffmpeg" + suffix), Path.Combine(folder, "ffprobe" + suffix)) { AllowSuperscalingOnCpu = true };
+        return new(Path.Combine(folder, "ffmpeg" + suffix), Path.Combine(folder, "ffprobe" + suffix));
     }
 
     private static string Run(string arguments, params string[] more)
@@ -48,16 +48,33 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     private static string Filter(IReadOnlyList<string> args) => args[args.ToList().IndexOf("-vf") + 1];
 
     [Theory]
-    [InlineData(Denoise.Strong, true)]
-    [InlineData(Denoise.Strong, false)]
-    [InlineData(Denoise.Fast, true)]
-    public void Denoising_comes_before_every_other_step(Denoise level, bool gpu)
+    [InlineData(Denoise.Strong, "Vulkan")]
+    [InlineData(Denoise.Strong, "OpenCL")]
+    [InlineData(Denoise.Strong, "")]
+    [InlineData(Denoise.Fast, "Vulkan")]
+    public void Denoising_comes_before_every_other_step(Denoise level, string api)
     {
-        var denoise = DenoiseFilter.For(level, Interlaced, gpu);
+        var denoise = DenoiseFilter.For(level, Interlaced, api.Length > 0 ? new(api, "1", "") : null);
         var direct = Filter(FfmpegArguments.Convert("a", "b", Enhanced, Info, new Dictionary<int, double>(), denoise));
         var decode = Filter(FfmpegArguments.DecodeRaw("a", Enhanced, Interlaced, denoise, "50/1"));
         Assert.StartsWith(denoise!.Filter + ",bwdif,fps=", direct);
         Assert.StartsWith(denoise.Filter + ",bwdif,fps=", decode);
+    }
+
+    // hwdownload liefert nur das Format, das hochgeladen wurde. Stünde danach eine Auswahl, könnte FFmpeg ein anderes erwarten und abbrechen.
+    [Theory]
+    [InlineData("yuv420p", "yuv420p", "yuv420p")]
+    [InlineData("yuv422p10le", "yuv422p10le", "yuv444p")]
+    [InlineData("yuva444p12le", "yuv444p10le", "yuv444p")]
+    [InlineData("yuv420p10le", "yuv420p10le", "yuv420p")]
+    [InlineData("rgb24", "yuv444p", "yuv444p")]
+    public void Denoising_on_the_graphics_card_uses_one_fixed_format(string source, string vulkan, string openCl)
+    {
+        foreach (var (api, format) in new[] { ("Vulkan", vulkan), ("OpenCL", openCl) })
+        {
+            var filter = DenoiseFilter.For(Denoise.Light, new(0, 640, 360, 1, false, false, "", "", PixelFormat: source), new(api, "0", ""))!.Filter;
+            Assert.Matches($@"format={format},hwupload,[^,]+,hwdownload,format={format}[,\]]", filter);
+        }
     }
 
     [Theory]
@@ -113,7 +130,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     public void All_options_are_off_by_default()
     {
         Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false, Sharpen.Off, VideoEncoder.Cpu, VideoCodec.X264), (p.Denoise, p.Superscale, p.Sharpen, p.Encoder, p.Codec)));
-        Assert.Null(DenoiseFilter.For(Denoise.Off, Interlaced, true));
+        Assert.Null(DenoiseFilter.For(Denoise.Off, Interlaced, null));
     }
 
     [Theory]
@@ -228,7 +245,27 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     [Fact]
     public void Reports_which_device_enlarges_the_picture()
     {
-        using var scaler = new Superscaler(2, allowCpu: true);
+        using var scaler = new Superscaler(2);
         log.WriteLine(scaler.Device);
+    }
+
+    [Fact]
+    public async Task Superscaling_on_the_cpu_is_reported()
+    {
+        using var scaler = new Superscaler(2);
+        var reported = false;
+        await _converter.ConvertAsync(Make("bild.png", "-f lavfi -i testsrc2=s=64x36 -frames:v 1 -c:v png -f image2pipe"), 1,
+            Enhanced with { Denoise = Denoise.Off }, onSlowSuperscale: () => reported = true);
+        Assert.Equal(!scaler.OnGpu, reported);
+    }
+
+    [Fact]
+    public async Task Hardware_detection_agrees_with_what_really_works()
+    {
+        var watch = Stopwatch.StartNew();
+        var hardware = await _converter.DetectHardwareAsync();
+        log.WriteLine($"{hardware.Label} ({watch.Elapsed.TotalSeconds:0.0} s)");
+        using var scaler = new Superscaler(2);
+        Assert.Equal(scaler.OnGpu, hardware.DirectX12);
     }
 }
