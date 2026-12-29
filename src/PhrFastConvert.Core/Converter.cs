@@ -94,7 +94,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             if (FfmpegArguments.NeedsEncoding(preset, info, track))
                 peaks[track.Index] = await MeasurePeakAsync(source, track, cancel);
 
-        var destination = OutputFile.For(original, slot, audioOnly ? ".mp3" : ".mp4", DateTime.Now);
+        var destination = OutputFile.For(original, slot, FfmpegArguments.Extension(preset, info), DateTime.Now);
         // Erst nach erfolgreichem Ende bekommt die Datei ihren richtigen Namen.
         var partial = destination + ".part";
         try
@@ -149,10 +149,11 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
                 image = StillImage.Join(scaler.Enlarge(color, width, height), transparent ? scaler.Enlarge(alpha, width, height) : null,
                     width * scale, height * scale);
             }
-            return StillImage.Resize(image, w, h, cancel);
+            var resized = StillImage.Resize(image, w, h, cancel);
+            return transparent && preset.Sharpen != Sharpen.Off ? StillImage.ColorHiddenEdges(resized) : resized;
         }, cancel);
 
-        var png = await ReadAllAsync(FfmpegArguments.EncodePng(result, transparent), cancel, result.Data);
+        var png = await ReadAllAsync(FfmpegArguments.EncodePng(result, transparent, preset.Sharpen), cancel, result.Data);
         var partial = destination + ".part";
         try
         {

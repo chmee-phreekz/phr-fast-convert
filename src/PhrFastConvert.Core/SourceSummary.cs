@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace PhrFastConvert.Core;
 
 /// <summary>Eckdaten des Originals, wie sie neben dem Fortschritt stehen.</summary>
@@ -13,7 +11,7 @@ public sealed record SourceSummary(string Size, string FrameRate, string VideoCo
             : string.Join(", ", info.Audio.GroupBy(a => Codec(a.Codec)).Select(g => g.Count() > 1 ? $"{g.Count()}× {g.Key}" : g.Key));
         if (info.Video is not { } v) return Unknown with { AudioCodec = audio };
         var (width, height) = v.Rotated ? (v.Height, v.Width) : (v.Width, v.Height);
-        var rate = info.IsImage ? "–" : FrameRates.Value(v.FrameRate).ToString("0.###", CultureInfo.GetCultureInfo("de-DE"));
+        var rate = info.IsImage ? "–" : FrameRates.Text(v.FrameRate);
         return new($"{width}x{height}", rate, Codec(v.Codec), audio);
     }
 

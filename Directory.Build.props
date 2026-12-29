@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <!-- Eine neue Nummer hier führt nach dem Merge in main zu einem neuen Release. -->
-    <Version>0.58.0</Version>
-    <InformationalVersion>0.58</InformationalVersion>
+    <Version>0.59.0</Version>
+    <InformationalVersion>0.59</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Steht in den Dateieigenschaften der EXE. -->
     <Authors>chmee-phreekz</Authors>

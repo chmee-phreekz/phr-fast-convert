@@ -114,12 +114,23 @@ try {
     }
     Click 'FHD small'; Set-Color '#FF8800'; Choose 'fps' '25'; Click 'Preset speichern'
 
+    # „Nur Audio“ hat eigene Formate.
+    Click 'Audio MP3'
+    Choose 'Audio' 'AAC 192 kbit/s'
+    Choose 'Audio' 'Opus 160 kbit/s'
+    Click 'Preset speichern'
+    if (!((Texts) -contains 'Audio Opus') -or !((Texts) -contains '1280x720@orig')) { throw 'Kurzbeschreibung stimmt nicht' }
+    Click 'Audio Opus'
+    Photo '1-audio'
+    Choose 'Audio' 'MP3 192 kbit/s'
+    Click 'Preset speichern'
+
     # Ohne Speichern verfällt eine Änderung.
     Click 'FHD small'; Choose 'Bitrate' 'Big  25 Mbit/s'; Click 'FHD small'
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Einstellungen nicht geschlossen' }
     Click 'FHD small'
     Photo 'readme'
-    if (!((Texts) -contains 'small AAC')) { throw 'Änderung galt ohne Speichern' }
+    if (!((Texts) -contains '8 Mbit/s AAC')) { throw 'Änderung galt ohne Speichern' }
 
     (Find 'Farbe wählen').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Start-Sleep 1
@@ -133,6 +144,8 @@ try {
     Choose 'Denoising' 'Leicht'
     Choose 'Superscale' 'An'
     Choose 'Superscale' 'Aus'
+    Choose 'Schärfen' 'Mittel'
+    Choose 'Schärfen' 'Leicht'
     Set-Color 'f80'
     Photo '2-einstellen'
     if ($window.Current.BoundingRectangle.Height -le $closed) { throw 'Einstellungen nicht sichtbar' }
@@ -159,7 +172,7 @@ try {
     Start-Sleep 5
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
-    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale) { throw 'Preset nicht gespeichert' }
+    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale -or $saved[0].Sharpen -ne 'Light') { throw 'Preset nicht gespeichert' }
 
     # Ein Ordner mit einer kaputten Datei und einem langen Namen: eine Zeile, der Fehler steht darunter.
     $several = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui-ordner"
@@ -168,6 +181,7 @@ try {
     Drag-To 'HD small' $several.FullName
     for ($i = 0; $i -lt 300 -and !((Texts) -match '^\d+:\d\d / \d+:\d\d$'); $i++) { Start-Sleep -Milliseconds 100 }
     if (!((Texts) -contains '2/2')) { throw 'Position fehlt' }
+    if (!((Texts) -contains '1280x720@25p')) { throw 'Echte Bildrate fehlt auf dem Knopf' }
     Photo '5-mehrere'
     Find 'Schließen' -seconds 120 | Out-Null
     if (!((Texts) -contains '1 von 2 Dateien fehlgeschlagen') -or !((Texts) -match '^a kaputt.mov: ')) { throw 'Fehler nicht angezeigt' }

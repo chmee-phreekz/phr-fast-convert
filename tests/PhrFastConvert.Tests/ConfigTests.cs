@@ -46,7 +46,7 @@ public sealed class ConfigTests : IDisposable
         var presets = store.Load();
         var video = new VideoStream(0, 2560, 1440, 1, false, false, "", "");
 
-        Assert.Equal(("QHD small", "2560x1440 Original-fps", 10.5), (presets[0].DisplayName, presets[0].Summary[0], presets[0].MbitsFor(video)));
+        Assert.Equal(("QHD small", "2560x1440@orig", 10.5), (presets[0].DisplayName, presets[0].Summary[0], presets[0].MbitsFor(video)));
         Assert.Equal(26, presets[1].MbitsFor(video));
         Assert.Equal(10.5, (presets[0] with { Target = Targets.Original }).MbitsFor(video));
         var args = FfmpegArguments.Convert("a", "b", presets[0], new(1, video, []), new Dictionary<int, double>());

@@ -59,10 +59,23 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         Assert.StartsWith(denoise.Filter + ",bwdif,fps=", decode);
     }
 
-    [Fact]
-    public void Both_options_are_off_by_default()
+    [Theory]
+    [InlineData(Sharpen.Light, "cas=0.4")]
+    [InlineData(Sharpen.Medium, "cas=0.8")]
+    public void Sharpening_is_the_last_step(Sharpen level, string filter)
     {
-        Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false), (p.Denoise, p.Superscale)));
+        var preset = Enhanced with { Sharpen = level };
+        var none = new Dictionary<int, double>();
+        Assert.Matches($"scale=[^,]*,format=yuv420p,{filter}:planes=1,setsar=1$", Filter(FfmpegArguments.Convert("a", "b", preset, Info, none)));
+        Assert.Matches($"scale=[^,]*,format=yuv420p,{filter}:planes=1,setsar=1$",
+            Filter(FfmpegArguments.Convert("a", "b", preset, Info, none, raw: new(640, 360, "25/1"))));
+        Assert.DoesNotContain("cas", Filter(FfmpegArguments.Convert("a", "b", Enhanced, Info, none)));
+    }
+
+    [Fact]
+    public void All_options_are_off_by_default()
+    {
+        Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false, Sharpen.Off), (p.Denoise, p.Superscale, p.Sharpen)));
         Assert.Null(DenoiseFilter.For(Denoise.Off, Interlaced, true));
     }
 
@@ -88,7 +101,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         var source = Make("Klein.mp4", "-f lavfi -i smptebars=s=320x180:r=30000/1001:d=0.3 -f lavfi -i sine=d=0.3 "
             + $"-vf scale=out_color_matrix={scale}:out_range=tv,format=yuv420p,setparams=colorspace={matrix} -crf 10 -c:a aac");
         var watch = Stopwatch.StartNew();
-        var result = await _converter.ConvertAsync(source, 1, Enhanced with { Denoise = Denoise.Off });
+        var result = await _converter.ConvertAsync(source, 1, Enhanced with { Denoise = Denoise.Off, Sharpen = Sharpen.Medium });
         log.WriteLine($"{watch.Elapsed.TotalSeconds:0.0} s");
 
         var info = await _converter.ProbeAsync(result);

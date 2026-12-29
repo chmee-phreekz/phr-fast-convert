@@ -34,6 +34,7 @@ public sealed class SlotViewModel(int number, Preset preset) : Observable
 {
     private bool _isOpen, _isDropTarget, _isBusy;
     private Preset _preset = preset;
+    private MediaInfo? _source;
 
     public int Number => number;
     public string Label => $"P{number}";
@@ -44,6 +45,11 @@ public sealed class SlotViewModel(int number, Preset preset) : Observable
     public bool IsHighlighted => _isOpen || _isDropTarget;
     /// <summary>Mit diesem Preset wird gerade konvertiert.</summary>
     public bool IsBusy { get => _isBusy; set { if (_isBusy != value) { _isBusy = value; Changed(nameof(IsBusy)); } } }
+    /// <summary>Die Datei, die gerade läuft. Sie ersetzt „orig“ auf dem Knopf durch echte Werte.</summary>
+    public MediaInfo? Source { set { _source = value; Changed(nameof(Summary)); } }
+    /// <summary>Mit geschützten Leerzeichen, damit eine Zeile nur nach dem Komma umbricht und nicht vor „leicht“.</summary>
+    public IReadOnlyList<string> Summary => _preset.SummaryFor(_source)
+        .Select(line => line.Replace("Denoise ", "Denoise\u00A0").Replace("Schärfen ", "Schärfen\u00A0")).ToArray();
     public string TextColor => HexColor.TextOn(Preset.Color);
     /// <summary>Etwas heller als das Preset, damit auch dunkle Farben sichtbar leuchten.</summary>
     public string GlowColor => HexColor.Lighten(Preset.Color, 0.3);
@@ -73,14 +79,17 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     [
         new(Targets.Original, "Wie Original"),
         .. config.Sizes.Select(s => new Option(s.Name, $"{s.Name}  {s.Width} × {s.Height}")),
-        new(Targets.AudioOnly, "Nur Audio (MP3)"),
+        new(Targets.AudioOnly, "Nur Audio"),
     ];
 
     public IReadOnlyList<Option> Rates { get; } = Enum.GetValues<FrameRate>().Select(r => new Option(r, FrameRates.Name(r))).ToArray();
     public IReadOnlyList<Option> Qualities { get; } = Enum.GetValues<Quality>().Select(q => new Option(q, q.ToString())).ToArray();
     public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalisiert"), new(AudioMode.Passthrough, "Passthrough")];
+    public IReadOnlyList<Option> AudioFormats { get; } = Enum.GetValues<AudioFormat>().Select(f => new Option(f, Preset.Describe(f))).ToArray();
     public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Aus"), new(Denoise.Light, "Leicht"), new(Denoise.Strong, "Stark")];
     public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Aus"), new(true, "An")];
+
+    public IReadOnlyList<Option> SharpenLevels { get; } = [new(Sharpen.Off, "Aus"), new(Sharpen.Light, "Leicht"), new(Sharpen.Medium, "Mittel")];
 
     public string Name { get => _draft.Name; set => Set(_draft with { Name = value }); }
     public bool HasNoName => _draft.Name.Length == 0;
@@ -89,15 +98,19 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public FrameRate Rate { get => _draft.FrameRate; set => Set(_draft with { FrameRate = value }); }
     public Quality Quality { get => _draft.Quality; set => Set(_draft with { Quality = value }); }
     public AudioMode Audio { get => _draft.Audio; set => Set(_draft with { Audio = value }); }
+    public AudioFormat AudioFormat { get => _draft.AudioFormat; set => Set(_draft with { AudioFormat = value }); }
     public Denoise Denoise { get => _draft.Denoise; set => Set(_draft with { Denoise = value }); }
     public bool Superscale { get => _draft.Superscale; set => Set(_draft with { Superscale = value }); }
 
+    public Sharpen Sharpen { get => _draft.Sharpen; set => Set(_draft with { Sharpen = value }); }
+
     public bool IsVideo => !_draft.IsAudioOnly;
+    public bool IsAudioOnly => _draft.IsAudioOnly;
     /// <summary>Ohne feste Zielgröße gibt es nichts zu vergrößern.</summary>
     public bool CanSuperscale => _draft.FixedSize is not null;
 
     public string TargetInfo => _draft.IsAudioOnly
-        ? "Ton als MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS."
+        ? $"Ton als {Preset.Describe(_draft.AudioFormat)}, Stereo, normalisiert auf −3 dBFS."
         : (_draft.FixedSize is { } v
               ? $"Breiter als {v.Width} × {v.Height}: Die Breite ist fest. Schmaler: Die Höhe ist fest."
               : "Die Auflösung bleibt, die Bitrate richtet sich nach ihr. Superscaling hat hier keine Wirkung.")
@@ -225,7 +238,7 @@ public sealed class MainViewModel : Observable
     public IReadOnlyList<StageBar> Stages { get; } =
     [
         new("D", "Decode: Original lesen", "#C99A66"),
-        new("C", "Calculate: Denoise, Skalieren, Superscaling", "#B96A66"),
+        new("C", "Calculate: Denoise, Superscaling, Skalieren, Schärfen", "#B96A66"),
         new("E", "Encode: Zieldatei schreiben", "#7FA67A"),
     ];
 
@@ -335,13 +348,13 @@ public sealed class MainViewModel : Observable
                 job.Start();
                 _meter = new();
                 ShowShares(null);
-                foreach (var slot in Slots) slot.IsBusy = slot.Number == job.Slot;
+                foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (slot.Number == job.Slot, null);
                 Changed();
                 try
                 {
                     if (_converter is null) throw new ConversionException("FFmpeg fehlt. ffmpeg.exe und ffprobe.exe gehören in den Ordner „ffmpeg“ neben der App.");
                     job.Finish(await _converter.ConvertAsync(job.Source, job.Slot, job.Preset, new Progress<double>(job.Report), cancel.Token, _meter,
-                        info => _ui.InvokeAsync(() => job.Describe(info))));
+                        info => _ui.InvokeAsync(() => { job.Describe(info); if (job.State == JobState.Running) Slots[job.Slot - 1].Source = info; })));
                 }
                 catch (Exception e) when (e is ConversionException or IOException or UnauthorizedAccessException or Win32Exception)
                 {
@@ -350,7 +363,7 @@ public sealed class MainViewModel : Observable
             }
         }
         catch (OperationCanceledException) { }
-        finally { _cancel = null; _clock.Stop(); _total.Stop(); foreach (var slot in Slots) slot.IsBusy = false; }
+        finally { _cancel = null; _clock.Stop(); _total.Stop(); foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (false, null); }
 
         Changed();
         if (!cancel.IsCancellationRequested && Jobs.All(j => j.State == JobState.Done)) _ = HideLaterAsync(Jobs.ToArray());

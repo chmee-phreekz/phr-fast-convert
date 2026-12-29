@@ -62,6 +62,44 @@ public sealed class ImageTests : IDisposable
         finally { File.Delete(plain); }
     }
 
+    [Fact]
+    public async Task Sharpening_steepens_edges_only_when_switched_on()
+    {
+        // Weicher Übergang von dunkel nach hell über acht Punkte.
+        string Source(Sharpen level) => Write($"weich {level}.png", 64, 32, (x, _) => { var v = (int)(60 + 120 * Math.Clamp((x - 28) / 8.0, 0, 1)); return (v, v, v, 255); }, Png);
+        var preset = new Preset(Targets.Original, Quality.Small, AudioMode.Aac);
+        async Task<int> Steepest(Sharpen level)
+        {
+            var (_, rgba, _) = await Run(Source(level), preset with { Sharpen = level });
+            return Enumerable.Range(16 * 64, 63).Max(i => Math.Abs(rgba[(i + 1) * 4] - rgba[i * 4]));
+        }
+        var (off, light, medium) = (await Steepest(Sharpen.Off), await Steepest(Sharpen.Light), await Steepest(Sharpen.Medium));
+        Assert.Equal(15, off);
+        Assert.True(off < light && light < medium, $"{off} {light} {medium}");
+    }
+
+    [Theory]
+    [InlineData("rgba")]
+    [InlineData("rgba64be")]
+    public async Task Sharpening_keeps_transparency_and_adds_no_fringes(string format)
+    {
+        string Source(string name) => Write(name, 80, 80, (x, y) =>
+        {
+            var alpha = (int)(255 * Math.Clamp(30.5 - Math.Sqrt((x - 40) * (x - 40) + (y - 40) * (y - 40)), 0, 1));
+            return (alpha > 0 ? 210 : 0, alpha > 0 ? 90 : 0, alpha > 0 ? 40 : 0, alpha);
+        }, ["-pix_fmt", format, .. Png]);
+        var preset = new Preset(Targets.Original, Quality.Small, AudioMode.Aac);
+        var (_, plain, _) = await Run(Source("a.png"), preset);
+        var (info, sharp, _) = await Run(Source("b.png"), preset with { Sharpen = Sharpen.Medium });
+        Assert.Equal(format, info.PixelFormat);
+        for (var i = 0; i < plain.Length; i += 4)
+        {
+            Assert.Equal(plain[i + 3], sharp[i + 3]);
+            if (plain[i + 3] == 0) continue;
+            for (var c = 0; c < 3; c++) Assert.InRange(sharp[i + c] - plain[i + c], -2, 2);
+        }
+    }
+
     [Theory]
     [InlineData(320, 180, 1280, 720)]
     [InlineData(400, 100, 1280, 320)]
