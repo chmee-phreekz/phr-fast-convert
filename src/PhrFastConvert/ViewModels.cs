@@ -153,16 +153,32 @@ public sealed class JobViewModel(string source, int slot, Preset preset) : Obser
     private readonly Stopwatch _time = new();
     private readonly TimeEstimate _estimate = new();
 
-    /// <summary>Prozent, Gesamtzeit und Restzeit.</summary>
-    public string Status => Progress > 0 ? _estimate.Describe(Progress, _time.Elapsed) : "Wird vorbereitet";
+    /// <summary>Gesamtzeit und Restzeit.</summary>
+    public string Times => _estimate.Times(_time.Elapsed) is { Length: > 0 } times ? times : "–";
+    /// <summary>Auflösung, Bildrate und Codecs der Quelle.</summary>
+    public SourceSummary Original { get; private set; } = SourceSummary.Unknown;
     public string Failure => $"{Path.GetFileName(source)}: {_error}";
 
     public void Start() { State = JobState.Running; _time.Start(); Changed(); }
     /// <summary>Lässt die Restzeit auch zwischen zwei Fortschrittsmeldungen weiterlaufen.</summary>
-    public void Tick() { if (State == JobState.Running) Changed(nameof(Status)); }
+    public void Tick() { if (State == JobState.Running) Changed(nameof(Times)); }
+    public void Describe(MediaInfo info) { Original = SourceSummary.Of(info); Changed(); }
     public void Report(double progress) { if (State == JobState.Running) { _estimate.Report(progress, _time.Elapsed); Progress = progress; Changed(); } }
     public void Finish(string output) { State = JobState.Done; _time.Stop(); Progress = 1; FileName = Path.GetFileName(output); Changed(); }
     public void Fail(string error) { State = JobState.Failed; Progress = 0; _error = error; Changed(); }
+}
+
+/// <summary>Einer der drei kleinen Balken neben dem Fortschritt.</summary>
+public sealed class StageBar(string letter, string name, string color) : Observable
+{
+    public const double MaxHeight = 36;
+    private double? _share;
+    public string Letter => letter;
+    public string Name => name;
+    public string Color => color;
+    public string Text => _share is { } s ? $"{s:0%}" : "–";
+    public double Height => MaxHeight * (_share ?? 0);
+    public void Show(double? share) { _share = share; Changed(); }
 }
 
 public sealed class MainViewModel : Observable
@@ -174,6 +190,8 @@ public sealed class MainViewModel : Observable
     private CancellationTokenSource? _cancel;
     private Task _work = Task.CompletedTask;
     private readonly Stopwatch _total = new();
+    private StageMeter _meter = new();
+    private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public MainViewModel(SizeConfig config, PresetStore store, Converter? converter)
@@ -183,7 +201,14 @@ public sealed class MainViewModel : Observable
         ConfigError = config.Error;
         _converter = converter;
         Slots = store.Load().Select((p, i) => new SlotViewModel(i + 1, p)).ToArray();
-        _clock.Tick += (_, _) => { foreach (var job in Jobs) job.Tick(); };
+        _clock.Tick += async (_, _) =>
+        {
+            foreach (var job in Jobs) job.Tick();
+            var meter = _meter;
+            // Eigener Thread: Die des Thread-Pools warten unter Windows oft auf Ausgaben von FFmpeg.
+            var shares = await Task.Factory.StartNew(meter.Sample, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            if (meter == _meter) ShowShares(shares);
+        };
     }
 
     public IReadOnlyList<SlotViewModel> Slots { get; }
@@ -196,14 +221,29 @@ public sealed class MainViewModel : Observable
     public bool IsRunning => _cancel is not null;
     public bool ShowSettings => Open is not null;
     public bool ShowProgress => Open is null && Jobs.Count > 0;
+    /// <summary>Wofür die Rechenzeit pro Bild gerade draufgeht.</summary>
+    public IReadOnlyList<StageBar> Stages { get; } =
+    [
+        new("D", "Decode: Original lesen", "#C99A66"),
+        new("C", "Calculate: Denoise, Skalieren, Superscaling", "#B96A66"),
+        new("E", "Encode: Zieldatei schreiben", "#7FA67A"),
+    ];
+
+    private void ShowShares(StageShares? shares)
+    {
+        Stages[0].Show(shares?.Decode);
+        Stages[1].Show(shares?.Calculate);
+        Stages[2].Show(shares?.Encode);
+    }
+
     public string StopLabel => IsRunning ? "Abbrechen" : "Schließen";
 
     /// <summary>Die Datei, die gerade läuft, sonst null.</summary>
     private JobViewModel? Current => IsRunning ? Jobs.FirstOrDefault(j => j.State == JobState.Running) : null;
 
-    // Die Zeile über dem Balken: „Datei 2 von 5 · Interview.mov · 43 % · insgesamt 1:35 · Rest 0:54“.
-    // Drei Teile, damit nur der Dateiname gekürzt wird, wenn der Platz nicht reicht.
-    public string Position => Current is { } job ? $"Datei {Jobs.IndexOf(job) + 1} von {Jobs.Count} · " : "";
+    // Nach dem Ende bleiben die Angaben einer einzelnen Datei stehen, bei mehreren Dateien steht dort nur das Ergebnis.
+    private JobViewModel? Shown => Current ?? (Jobs.Count == 1 ? Jobs[0] : null);
+    public string Position => Shown is { } job ? $"{Jobs.IndexOf(job) + 1}/{Jobs.Count}" : $"{Jobs.Count}/{Jobs.Count}";
     public string Title
     {
         get
@@ -213,14 +253,16 @@ public sealed class MainViewModel : Observable
             return Jobs.Count == 1 ? Jobs[0].FileName : $"{Jobs.Count} Dateien fertig";
         }
     }
-    public string Detail => " · " + (Current?.Status ?? $"Fertig in {TimeEstimate.Text(_total.Elapsed)}");
+    public SourceSummary Original => Shown?.Original ?? SourceSummary.Unknown;
+    public string Times => Current?.Times ?? TimeEstimate.Text(_total.Elapsed);
     public double Progress => Current?.Progress ?? 1;
+    public string Percent => Current is { Progress: <= 0 } ? "Wird vorbereitet" : IsRunning ? $"{(int)(Progress * 100)} %" : "Fertig";
 
     /// <summary>Fehlgeschlagene Dateien mit Grund, sie stehen unter dem Balken.</summary>
     public IReadOnlyList<string> Failures => Jobs.Where(j => j.State == JobState.Failed).Select(j => j.Failure).ToArray();
     public bool HasFailures => Failures.Count > 0;
 
-    private void Job_Changed(object? sender, PropertyChangedEventArgs e) => Changed(nameof(Detail), nameof(Progress));
+    private void Job_Changed(object? sender, PropertyChangedEventArgs e) => Changed(nameof(Original), nameof(Times), nameof(Progress), nameof(Percent));
 
     /// <summary>Öffnet oder schließt die Einstellungen. Nicht gespeicherte Änderungen verfallen.</summary>
     public void Toggle(SlotViewModel slot)
@@ -291,12 +333,15 @@ public sealed class MainViewModel : Observable
             while (Jobs.FirstOrDefault(j => j.State == JobState.Waiting) is { } job)
             {
                 job.Start();
+                _meter = new();
+                ShowShares(null);
                 foreach (var slot in Slots) slot.IsBusy = slot.Number == job.Slot;
                 Changed();
                 try
                 {
                     if (_converter is null) throw new ConversionException("FFmpeg fehlt. ffmpeg.exe und ffprobe.exe gehören in den Ordner „ffmpeg“ neben der App.");
-                    job.Finish(await _converter.ConvertAsync(job.Source, job.Slot, job.Preset, new Progress<double>(job.Report), cancel.Token));
+                    job.Finish(await _converter.ConvertAsync(job.Source, job.Slot, job.Preset, new Progress<double>(job.Report), cancel.Token, _meter,
+                        info => _ui.InvokeAsync(() => job.Describe(info))));
                 }
                 catch (Exception e) when (e is ConversionException or IOException or UnauthorizedAccessException or Win32Exception)
                 {

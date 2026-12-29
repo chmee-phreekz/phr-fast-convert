@@ -7,6 +7,10 @@ public sealed record VideoStream(
     int Index, int Width, int Height, double PixelAspect, bool Rotated, bool Interlaced,
     string Matrix, string Transfer, bool TopFieldFirst = true, string FrameRate = "25/1", string PixelFormat = "")
 {
+    /// <summary>Die Angabe der Datei ist nicht vertrauenswürdig, die Bildrate muss an den Bildern selbst gemessen werden.</summary>
+    public bool RateIsDoubtful { get; init; }
+    public string Codec { get; init; } = "";
+
     /// <summary>Größe in quadratischen Pixeln, Drehung eingerechnet.</summary>
     public (int Width, int Height) DisplaySize
     {
@@ -65,7 +69,7 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
                 switch (Text(s, "codec_type"))
                 {
                     case "video" when video is null && !IsCoverArt(s):
-                        video = ParseVideo(s);
+                        video = ParseVideo(s, formatName == "flv");
                         break;
                     case "audio" when Text(s, "codec_name") is { Length: > 0 } codec:
                         audio.Add(new(s.GetProperty("index").GetInt32(), codec, (int)Number(Text(s, "sample_rate"))));
@@ -76,11 +80,13 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
         return new(duration, video, audio, isStillImage);
     }
 
-    private static VideoStream? ParseVideo(JsonElement s)
+    private static VideoStream? ParseVideo(JsonElement s, bool isFlv)
     {
         int width = (int)Number(Text(s, "width")), height = (int)Number(Text(s, "height"));
         if (width <= 0 || height <= 0) return null;
 
+        string exact = Text(s, "r_frame_rate"), average = Text(s, "avg_frame_rate");
+        var rate = PickRate(exact, average);
         return new(
             s.GetProperty("index").GetInt32(), width, height,
             ParseRatio(Text(s, "sample_aspect_ratio")),
@@ -88,8 +94,29 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
             Text(s, "field_order") is "tt" or "bb" or "tb" or "bt",
             Text(s, "color_space"), Text(s, "color_transfer"),
             Text(s, "field_order") is not ("bb" or "tb"),
-            PickRate(Text(s, "r_frame_rate"), Text(s, "avg_frame_rate")),
-            Text(s, "pix_fmt"));
+            rate,
+            Text(s, "pix_fmt"))
+        {
+            Codec = Text(s, "codec_name"),
+            // FLV übernimmt den Durchschnitt ungeprüft aus den Metadaten, dort stehen auch Werte wie 1000.
+            RateIsDoubtful = FrameRates.Value(rate) > 61 || (isFlv && FrameRates.Value(average) > 0 && rate != exact),
+        };
+    }
+
+    /// <summary>Ersetzt eine unglaubwürdige Bildrate durch die gemessene.</summary>
+    /// <param name="times">Zeitstempel der ersten Bilder in Sekunden, eine Zahl pro Zeile.</param>
+    public MediaInfo WithMeasuredRate(IEnumerable<string> times)
+    {
+        if (Video is null) return this;
+        var seconds = times.Select(t => double.TryParse(t.Trim().TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : double.NaN)
+            .Where(double.IsFinite).ToArray();
+        var span = seconds.Length < 2 ? 0 : seconds.Max() - seconds.Min();
+        var rate = span > 0
+            ? FrameRates.Snap(string.Create(CultureInfo.InvariantCulture, $"{(seconds.Length - 1) * 1000L}/{Math.Max(1, Math.Round(span * 1000))}"))
+            : FrameRates.Value(Video.FrameRate) is >= 1 and <= 240 ? Video.FrameRate : "25/1";
+        // Stimmt die Angabe der Datei doch, etwa bei echten 120 fps, ist sie genauer als die Messung.
+        if (Math.Abs(FrameRates.Value(rate) / FrameRates.Value(Video.FrameRate) - 1) < 0.02) rate = Video.FrameRate;
+        return this with { Video = Video with { FrameRate = rate, RateIsDoubtful = false } };
     }
 
     private static bool IsRotated(JsonElement e)

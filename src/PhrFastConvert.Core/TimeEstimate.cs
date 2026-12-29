@@ -24,6 +24,9 @@ public sealed class TimeEstimate
     public string Describe(double progress, TimeSpan elapsed) =>
         $"{(int)(progress * 100)} %" + (Total is { } total ? $" · insgesamt {Text(total)} · Rest {Text(Remaining(elapsed)!.Value)}" : "");
 
+    /// <summary>Gesamtzeit und Restzeit, zum Beispiel „2:20 / 1:20“. Leer, solange noch zu wenig bekannt ist.</summary>
+    public string Times(TimeSpan elapsed) => Total is { } total ? $"{Text(total)} / {Text(Remaining(elapsed)!.Value)}" : "";
+
     public static string Text(TimeSpan time)
     {
         var seconds = (long)Math.Ceiling(time.TotalSeconds);

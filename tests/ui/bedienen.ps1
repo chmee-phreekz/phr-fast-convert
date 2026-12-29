@@ -140,9 +140,13 @@ try {
 
     Drag-To 'UHD big'
     Find 'Abbrechen' | Out-Null
-    for ($i = 0; $i -lt 300 -and !($time = (Texts) -match 'insgesamt .* Rest'); $i++) { Start-Sleep -Milliseconds 100 }
+    for ($i = 0; $i -lt 300 -and !($time = (Texts) -match '^\d+:\d\d / \d+:\d\d$'); $i++) { Start-Sleep -Milliseconds 100 }
     if (!$time) { throw 'Keine Restzeit' }
     Write-Host "Ergebnis: Anzeige $time"
+    for ($i = 0; $i -lt 100 -and ($bars = @((Texts) -match '^\d+\s?%$')).Count -ne 4; $i++) { Start-Sleep -Milliseconds 100 }
+    if ($bars.Count -ne 4) { throw 'Balken D, C, E ohne Werte' }
+    foreach ($value in '1/1', 'Probe.mov', '640x360', 'MPEG-4', 'PCM') { if (!((Texts) -contains $value)) { throw "Angabe fehlt: $value" } }
+    Write-Host "Ergebnis: D, C, E $bars"
     Photo '3-fortschritt'
     for ($i = 0; $i -lt 960 -and !($output = Get-ChildItem $folder -Filter 'Probe_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
     if (!$output) { throw 'Keine Ausgabedatei' }
@@ -162,8 +166,8 @@ try {
     Set-Content "$several/a kaputt.mov" 'kein Video'
     Copy-Item $source "$several/b $('sehr langer Dateiname ' * 7).mov"
     Drag-To 'HD small' $several.FullName
-    for ($i = 0; $i -lt 300 -and !((Texts) -match 'insgesamt .* Rest'); $i++) { Start-Sleep -Milliseconds 100 }
-    if (!((Texts) -contains 'Datei 2 von 2 · ')) { throw 'Position fehlt' }
+    for ($i = 0; $i -lt 300 -and !((Texts) -match '^\d+:\d\d / \d+:\d\d$'); $i++) { Start-Sleep -Milliseconds 100 }
+    if (!((Texts) -contains '2/2')) { throw 'Position fehlt' }
     Photo '5-mehrere'
     Find 'Schließen' -seconds 120 | Out-Null
     if (!((Texts) -contains '1 von 2 Dateien fehlgeschlagen') -or !((Texts) -match '^a kaputt.mov: ')) { throw 'Fehler nicht angezeigt' }

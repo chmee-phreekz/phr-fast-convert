@@ -14,7 +14,7 @@ public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string
         if (level == Denoise.Off) return null;
         var options = $"s={(level == Denoise.Light ? 4 : 8)}:p=7:r=11";
         var filter = useGpu
-            ? $"format={GpuFormats},hwupload,nlmeans_vulkan={options},hwdownload,format={GpuFormats}"
+            ? $"bench=start,format={GpuFormats},hwupload,nlmeans_vulkan={options},hwdownload,format={GpuFormats},bench=stop"
             : $"nlmeans={options}";
         if (video.Interlaced)
         {
@@ -22,7 +22,7 @@ public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string
             var (field, first) = video.TopFieldFirst ? ("tff", "top") : ("bff", "bottom");
             filter = $"setfield={field},separatefields,{filter},weave=first_field={first},setfield={field}";
         }
-        return new(useGpu ? ["-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"] : [], filter);
+        return new(useGpu ? ["-loglevel", "level+info", "-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"] : [], filter);
     }
 
     /// <summary>Entrauscht ein Testbild auf der Grafikkarte. Klappt das nicht, bleibt nur der viel langsamere CPU-Filter.</summary>

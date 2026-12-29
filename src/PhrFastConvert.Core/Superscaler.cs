@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.ML.OnnxRuntime;
 
@@ -51,7 +52,7 @@ public sealed class Superscaler : IDisposable
 
     /// <summary>Liest rohe Bilder, vergrößert sie und schreibt sie weiter. Schließt <paramref name="output"/> am Ende.</summary>
     /// <returns>Anzahl der Bilder.</returns>
-    public async Task<long> PumpAsync(Stream input, Stream output, int width, int height, CancellationToken cancel)
+    public async Task<long> PumpAsync(Stream input, Stream output, int width, int height, CancellationToken cancel, StageMeter? meter = null)
     {
         // Lesen, Rechnen und Schreiben laufen gleichzeitig. Wenige Puffer kreisen, der Speicherbedarf bleibt fest.
         var inputSize = checked(width * height * 3);
@@ -76,7 +77,9 @@ public sealed class Superscaler : IDisposable
             await foreach (var source in read.Reader.ReadAllAsync(stop.Token))
             {
                 var result = await freeOut.Reader.ReadAsync(stop.Token);
+                var start = Stopwatch.GetTimestamp();
                 Enlarge1(source, result, width, height);
+                meter?.AddGpu(Stopwatch.GetElapsedTime(start).TotalSeconds);
                 freeIn.Writer.TryWrite(source);
                 enlarged.Writer.TryWrite(result);
             }

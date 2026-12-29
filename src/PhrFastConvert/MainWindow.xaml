@@ -150,24 +150,85 @@
 
         <Border Background="{StaticResource Panel}" Padding="24,16,24,20" Visibility="{Binding ShowProgress, Converter={StaticResource Show}}">
             <StackPanel>
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="{Binding StopLabel}" Click="Stop_Click" Margin="20,0,0,0" MinWidth="116"
-                            HorizontalContentAlignment="Center" VerticalAlignment="Center" />
-                    <StackPanel VerticalAlignment="Center">
-                        <!-- Linksbündig ist die mittlere Spalte nur so breit wie der Name und wird bei Platzmangel schmaler. -->
-                        <Grid Margin="0,0,0,8" HorizontalAlignment="Left">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Position}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Detail}" />
-                        </Grid>
-                        <ProgressBar Height="6" Maximum="1" Value="{Binding Progress, Mode=OneWay}" BorderThickness="0"
-                                     Background="{StaticResource Field}" Foreground="{StaticResource Accent}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="56" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="104" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="92" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="108" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="146" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Style="{StaticResource Heading}" Text="Datei" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Position}" ToolTip="{Binding Position}" /></Border>
                     </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Style="{StaticResource Heading}" Text="Name" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontWeight="SemiBold" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Style="{StaticResource Heading}" Text="Auflösung" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.Size}" ToolTip="{Binding Original.Size}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Style="{StaticResource Heading}" Text="fps" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.FrameRate}" ToolTip="{Binding Original.FrameRate}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="8">
+                        <TextBlock Style="{StaticResource Heading}" Text="Video" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.VideoCodec}" ToolTip="{Binding Original.VideoCodec}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="10">
+                        <TextBlock Style="{StaticResource Heading}" Text="Audio" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.AudioCodec}" ToolTip="{Binding Original.AudioCodec}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="12">
+                        <TextBlock Style="{StaticResource Heading}" Text="Zeit / Rest" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Times}" ToolTip="{Binding Times}" /></Border>
+                    </StackPanel>
+                </Grid>
+                <DockPanel Margin="0,8,0,0" MinHeight="54">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="{Binding StopLabel}" Click="Stop_Click" Margin="12,0,0,0" Width="146"
+                            HorizontalContentAlignment="Center" VerticalAlignment="Bottom" />
+                    <!-- Anteil an der Rechenzeit pro Bild: Decode, Calculate, Encode -->
+                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Stages}" Focusable="False" Margin="12,0,0,0" VerticalAlignment="Bottom"
+                                  Visibility="{Binding IsRunning, Converter={StaticResource Show}}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Width="108" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Background="Transparent" ToolTip="{Binding Name}">
+                                    <TextBlock Text="{Binding Text}" FontSize="11" HorizontalAlignment="Center" Margin="0,0,0,2" />
+                                    <Border Width="24" Height="36" Background="{StaticResource Tile}">
+                                        <Grid>
+                                            <Border Height="{Binding Height}" Background="{Binding Color}" VerticalAlignment="Bottom" />
+                                            <TextBlock Text="{Binding Letter}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid Height="36" VerticalAlignment="Bottom">
+                        <ProgressBar Maximum="1" Value="{Binding Progress, Mode=OneWay}">
+                            <ProgressBar.Template>
+                                <ControlTemplate TargetType="ProgressBar">
+                                    <Grid>
+                                        <Border x:Name="PART_Track" Background="{StaticResource Tile}" CornerRadius="5" />
+                                        <Border x:Name="PART_Indicator" Background="#3F6F82" CornerRadius="5" HorizontalAlignment="Left" />
+                                    </Grid>
+                                </ControlTemplate>
+                            </ProgressBar.Template>
+                        </ProgressBar>
+                        <TextBlock Text="{Binding Percent}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
                 </DockPanel>
                 <ScrollViewer MaxHeight="200" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding HasFailures, Converter={StaticResource Show}}">
                     <ItemsControl ItemsSource="{Binding Failures}" Focusable="False">

@@ -38,6 +38,14 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             line => json.AppendLine(line), null, cancel);
         var info = MediaInfo.Parse(json.ToString());
         var isGif = Path.GetExtension(source).Equals(".gif", StringComparison.OrdinalIgnoreCase);
+        if (info.Video is { RateIsDoubtful: true } && !info.IsImage && !isGif)
+        {
+            // Zeitstempel der ersten Minute, ohne ein Bild zu dekodieren. Das dauert nur einen Augenblick.
+            var times = new List<string>();
+            await RunAsync(ffprobe, ["-v", "error", "-of", "csv=p=0", "-select_streams", $"{info.Video.Index}",
+                "-show_entries", "packet=pts_time", "-read_intervals", "%+60", "file:" + source], times.Add, null, cancel);
+            return info.WithMeasuredRate(times);
+        }
         if (info.Video is null || !(info.IsImage || isGif)) return info;
 
         json.Clear();
@@ -48,7 +56,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
 
     /// <returns>Pfad der neuen Datei.</returns>
     public async Task<string> ConvertAsync(
-        string source, int slot, Preset preset, IProgress<double>? progress = null, CancellationToken cancel = default)
+        string source, int slot, Preset preset, IProgress<double>? progress = null, CancellationToken cancel = default,
+        StageMeter? meter = null, Action<MediaInfo>? onInfo = null)
     {
         source = Path.GetFullPath(source);
         // FFmpeg liest hier nur eine Kachel oder verliert die Transparenz. Lieber absagen als ein falsches Bild liefern.
@@ -59,17 +68,19 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         {
             var copy = Path.Combine(Path.GetTempPath(), $"phr-{Guid.NewGuid():N}{Path.GetExtension(source)}");
             File.Copy(source, copy);
-            try { return await ConvertAsync(copy, source, slot, preset, progress, cancel); }
+            try { return await ConvertAsync(copy, source, slot, preset, progress, cancel, meter, onInfo); }
             finally { await TryDeleteAsync(copy); }
         }
-        return await ConvertAsync(source, source, slot, preset, progress, cancel);
+        return await ConvertAsync(source, source, slot, preset, progress, cancel, meter, onInfo);
     }
 
     /// <param name="original">Bestimmt Name und Ordner der neuen Datei.</param>
     private async Task<string> ConvertAsync(
-        string source, string original, int slot, Preset preset, IProgress<double>? progress, CancellationToken cancel)
+        string source, string original, int slot, Preset preset, IProgress<double>? progress, CancellationToken cancel,
+        StageMeter? meter, Action<MediaInfo>? onInfo)
     {
         var info = await ProbeAsync(source, cancel);
+        onInfo?.Invoke(info);
         if (info.Video is not null && preset.SizeIsMissing)
             throw new ConversionException($"Die Größe „{preset.Target}“ steht nicht in {SizeConfig.FileName}. Bitte im Preset eine andere wählen.");
         if (info is { IsImage: true, Video: not null })
@@ -101,10 +112,10 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
                 var (w, h) = info.Video!.DisplaySize;
                 var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.SuperscaleRate(preset, info.Video));
                 await SuperscaleAsync(scale, w, h, FfmpegArguments.DecodeRaw(source, info.Video, denoise, raw.FrameRate),
-                    FfmpegArguments.Convert(source, partial, preset, info, peaks, raw: raw), OnProgress, cancel);
+                    FfmpegArguments.Convert(source, partial, preset, info, peaks, raw: raw), OnProgress, meter, cancel);
             }
             else
-                await RunAsync(ffmpeg, FfmpegArguments.Convert(source, partial, preset, info, peaks, denoise), OnProgress, null, cancel);
+                await RunAsync(ffmpeg, FfmpegArguments.Convert(source, partial, preset, info, peaks, denoise), OnProgress, Bench(meter), cancel, watch: p => meter?.Watch(p, StageMeter.Role.Both));
             File.Move(partial, destination);
             return destination;
         }
@@ -198,10 +209,14 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         return DenoiseFilter.For(preset.Denoise, video, _denoiseOnGpu.Value);
     }
 
+    // Zeit des Denoisings auf der Grafikkarte. In der Rechenzeit der CPU taucht sie nicht auf.
+    private static Action<string>? Bench(StageMeter? meter) =>
+        meter is null ? null : line => { if (StageMeter.BenchSeconds(line) is { } seconds) meter.AddGpu(seconds); };
+
     /// <summary>Ein FFmpeg liest und entrauscht, das Netz vergrößert, ein zweites FFmpeg schreibt die Zieldatei.</summary>
     private async Task SuperscaleAsync(
         int scale, int width, int height, IReadOnlyList<string> decode, IReadOnlyList<string> encode,
-        Action<string> onProgress, CancellationToken cancel)
+        Action<string> onProgress, StageMeter? meter, CancellationToken cancel)
     {
         using var scaler = await Task.Run(() => new Superscaler(scale, AllowSuperscalingOnCpu), cancel);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -215,7 +230,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             try
             {
                 var frames = await scaler.PumpAsync(
-                    await decoded.Task.WaitAsync(stop.Token), await encoder.Task.WaitAsync(stop.Token), width, height, stop.Token);
+                    await decoded.Task.WaitAsync(stop.Token), await encoder.Task.WaitAsync(stop.Token), width, height, stop.Token, meter);
                 if (frames == 0) throw new ConversionException("Das Video enthält keine lesbaren Bilder");
             }
             finally { pumped.TrySetResult(); }
@@ -229,8 +244,9 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
 
         var steps = new[]
         {
-            StopOthersOnError(RunAsync(ffmpeg, decode, null, null, stop.Token, output: s => { decoded.SetResult(s); return pumped.Task; })),
-            StopOthersOnError(RunAsync(ffmpeg, encode, onProgress, null, stop.Token, input: encoder.SetResult)),
+            StopOthersOnError(RunAsync(ffmpeg, decode, null, Bench(meter), stop.Token, output: s => { decoded.SetResult(s); return pumped.Task; },
+                watch: p => meter?.Watch(p, StageMeter.Role.Decoder))),
+            StopOthersOnError(RunAsync(ffmpeg, encode, onProgress, null, stop.Token, input: encoder.SetResult, watch: p => meter?.Watch(p, StageMeter.Role.Encoder))),
             StopOthersOnError(Pump()),
         };
         try { await Task.WhenAll(steps); }
@@ -248,7 +264,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     /// <param name="output">Bekommt die Standardausgabe für rohe Daten statt <paramref name="onOutput"/>.</param>
     private static async Task RunAsync(
         string program, IReadOnlyList<string> args, Action<string>? onOutput, Action<string>? onError, CancellationToken cancel,
-        Action<Stream>? input = null, Func<Stream, Task>? output = null)
+        Action<Stream>? input = null, Func<Stream, Task>? output = null, Func<Process, IDisposable?>? watch = null)
     {
         cancel.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(program)
@@ -270,13 +286,14 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             catch (InvalidOperationException) { /* schon beendet */ }
         });
 
+        using var watching = watch?.Invoke(process);
         input?.Invoke(process.StandardInput.BaseStream);
         var lastError = "";
         await Task.WhenAll(
             output?.Invoke(process.StandardOutput.BaseStream) ?? ReadLinesAsync(process.StandardOutput, onOutput),
             ReadLinesAsync(process.StandardError, line =>
             {
-                if (!string.IsNullOrWhiteSpace(line)) lastError = line.Trim();
+                if (!string.IsNullOrWhiteSpace(line) && !line.Contains("[info]", StringComparison.Ordinal)) lastError = line.Replace("[error] ", "").Trim();
                 onError?.Invoke(line);
             }));
         await process.WaitForExitAsync(CancellationToken.None);

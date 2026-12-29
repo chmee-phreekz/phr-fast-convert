@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using PhrFastConvert.Core;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace PhrFastConvert.Tests;
 
 /// <summary>Konvertiert echte, von FFmpeg erzeugte Dateien. FFmpeg muss im PATH liegen.</summary>
-public sealed class ConversionTests : IDisposable
+public sealed class ConversionTests(ITestOutputHelper log) : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("phr ä%d ").FullName;
     private readonly Converter _converter = Converter.Locate("") ?? throw new InvalidOperationException("FFmpeg fehlt im PATH");
@@ -66,6 +67,55 @@ public sealed class ConversionTests : IDisposable
         var source = Make("original.mkv", $"{Picture(size)} {filter} -c:v mpeg4".Replace("  ", " "));
         var (info, _, _) = await Run(source, new(Targets.Original, Quality.Small, AudioMode.Aac));
         Assert.Equal((width, height, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
+    }
+
+    [Fact]
+    public async Task Wrong_frame_rate_in_flv_is_corrected()
+    {
+        var source = Make("alt.flv", "-f lavfi -i testsrc2=s=320x240:d=2:r=25 -c:v flv1");
+        var bytes = File.ReadAllBytes(source);
+        var value = bytes.AsSpan().IndexOf("framerate"u8) + 10;
+        System.Buffers.Binary.BinaryPrimitives.WriteDoubleBigEndian(bytes.AsSpan(value), 1000);
+        File.WriteAllBytes(source, bytes);
+
+        var (info, _, _) = await Run(source, new(Targets.Hd, Quality.Small, AudioMode.Aac));
+        Assert.Equal("25/1", info.Video!.FrameRate);
+    }
+
+    [Fact]
+    public async Task High_frame_rate_is_kept()
+    {
+        var source = Make("schnell.mp4", "-f lavfi -i testsrc2=s=320x180:d=1:r=120 -c:v mpeg4");
+        Assert.Equal("120/1", (await _converter.ProbeAsync(source)).Video!.FrameRate);
+    }
+
+    [Fact]
+    public async Task Stage_shares_are_measured_while_converting()
+    {
+        var source = Make("lang.mp4", "-f lavfi -i testsrc2=s=1920x1080:d=12:r=25 -c:v libx264 -preset ultrafast");
+        var meter = new StageMeter();
+        Assert.Null(meter.Sample());
+        var work = Task.Run(() => _converter.ConvertAsync(source, 1, new(Targets.Hd, Quality.Small, AudioMode.Aac), meter: meter));
+        var shares = new List<StageShares>();
+        var cost = new Stopwatch();
+        // Eigener Thread wie in der App: Die des Thread-Pools warten unter Windows oft auf Ausgaben von FFmpeg.
+        await Task.Factory.StartNew(() =>
+        {
+            while (!work.IsCompleted)
+            {
+                Thread.Sleep(200);
+                cost.Start();
+                if (meter.Sample() is { } s) shares.Add(s);
+                cost.Stop();
+            }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await work;
+        log.WriteLine($"Messung: {shares.Count} mal, je {cost.Elapsed.TotalMilliseconds / shares.Count:0.0} ms, D/C/E: "
+            + string.Join(", ", shares.Select(s => $"{s.Decode:0.00}/{s.Calculate:0.00}/{s.Encode:0.00}")));
+        Assert.All(shares, s => Assert.Equal(1, s.Decode + s.Calculate + s.Encode, 6));
+        // Eine Stufe bei null hieße, dass die Namen der Threads nicht mehr stimmen. Das meiste rechnet hier x264.
+        var middle = shares[shares.Count / 2];
+        Assert.True(middle is { Decode: > 0.01, Calculate: > 0.01, Encode: > 0.5 }, middle.ToString());
     }
 
     // Drei Sekunden: erst 30, dann 10 Bilder pro Sekunde. Die Zeitstempel sind also ungleichmäßig.
