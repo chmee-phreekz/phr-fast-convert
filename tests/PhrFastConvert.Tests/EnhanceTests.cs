@@ -54,7 +54,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     {
         var denoise = DenoiseFilter.For(Denoise.Strong, Interlaced, gpu);
         var direct = Filter(FfmpegArguments.Convert("a", "b", Enhanced, Info, new Dictionary<int, double>(), denoise));
-        var decode = Filter(FfmpegArguments.DecodeRaw("a", Interlaced, denoise, "50/1"));
+        var decode = Filter(FfmpegArguments.DecodeRaw("a", Enhanced, Interlaced, denoise, "50/1"));
         Assert.StartsWith(denoise!.Filter + ",bwdif,fps=", direct);
         Assert.StartsWith(denoise.Filter + ",bwdif,fps=", decode);
     }
@@ -67,23 +67,33 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         var preset = Enhanced with { Sharpen = level };
         var none = new Dictionary<int, double>();
         Assert.Matches($"scale=[^,]*,format=yuv420p,{filter}:planes=1,setsar=1$", Filter(FfmpegArguments.Convert("a", "b", preset, Info, none)));
-        Assert.Matches($"scale=[^,]*,format=yuv420p,{filter}:planes=1,setsar=1$",
+        Assert.Matches($"scale=[^,]*,format=yuv420p,{filter}:planes=1,setsar=1,setparams=[^,]*$",
             Filter(FfmpegArguments.Convert("a", "b", preset, Info, none, raw: new(640, 360, "25/1"))));
         Assert.DoesNotContain("cas", Filter(FfmpegArguments.Convert("a", "b", Enhanced, Info, none)));
     }
 
     [Fact]
-    public void Gpu_encoder_replaces_x264_and_keeps_the_bitrate()
+    public void Gpu_encoder_replaces_the_cpu_and_keeps_the_bitrate()
     {
+        static string After(IReadOnlyList<string> args, string option) => args[args.ToList().IndexOf(option) + 1];
         var none = new Dictionary<int, double>();
-        var cpu = FfmpegArguments.Convert("a", "b", Enhanced, Info, none);
-        Assert.Contains("libx264", cpu);
-        foreach (var gpu in GpuEncoder.All)
+        foreach (var (codec, cpuName, gpuPrefix, format, profile) in new[]
         {
-            var args = FfmpegArguments.Convert("a", "b", Enhanced, Info, none, encoder: gpu);
-            Assert.Contains(gpu.Codec, args);
-            Assert.DoesNotContain("libx264", args);
-            Assert.Equal(cpu[cpu.ToList().IndexOf("-b:v") + 1], args[args.ToList().IndexOf("-b:v") + 1]);
+            (VideoCodec.X264, "libx264", "h264_", "yuv420p", "high"),
+            (VideoCodec.X265, "libx265", "hevc_", "yuv420p", "main"),
+            (VideoCodec.X265TenBit, "libx265", "hevc_", "yuv420p10le", "main10"),
+        })
+        {
+            var preset = Enhanced with { Codec = codec };
+            var cpu = FfmpegArguments.Convert("a", "b", preset, Info, none);
+            Assert.Equal((cpuName, format, profile), (After(cpu, "-c:v"), After(cpu, "-pix_fmt"), After(cpu, "-profile:v")));
+            foreach (var gpu in GpuEncoder.All)
+            {
+                var args = FfmpegArguments.Convert("a", "b", preset, Info, none, encoder: gpu);
+                Assert.Equal((gpuPrefix + gpu.Suffix, profile), (After(args, "-c:v"), After(args, "-profile:v")));
+                Assert.Equal(codec == VideoCodec.X265TenBit, After(args, "-pix_fmt") == "p010le");
+                Assert.Equal(After(cpu, "-b:v"), After(args, "-b:v"));
+            }
         }
     }
 
@@ -101,7 +111,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     [Fact]
     public void All_options_are_off_by_default()
     {
-        Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false, Sharpen.Off, VideoEncoder.Cpu), (p.Denoise, p.Superscale, p.Sharpen, p.Encoder)));
+        Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false, Sharpen.Off, VideoEncoder.Cpu, VideoCodec.X264), (p.Denoise, p.Superscale, p.Sharpen, p.Encoder, p.Codec)));
         Assert.Null(DenoiseFilter.For(Denoise.Off, Interlaced, true));
     }
 
@@ -115,7 +125,6 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     {
         var video = new VideoStream(0, w, h, 1, false, false, "bt709", "bt709");
         Assert.Equal(scale, Superscaler.ScaleFor(Enhanced, video));
-        Assert.Null(Superscaler.ScaleFor(Enhanced, video with { Matrix = "bt2020nc", Transfer = "smpte2084" }));
     }
 
     [Theory]

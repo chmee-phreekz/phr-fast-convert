@@ -158,7 +158,7 @@ try {
     Write-Host "Ergebnis: Anzeige $time"
     for ($i = 0; $i -lt 100 -and ($bars = @((Texts) -match '^\d+\s?%$')).Count -ne 4; $i++) { Start-Sleep -Milliseconds 100 }
     if ($bars.Count -ne 4) { throw 'Balken D, C, E ohne Werte' }
-    foreach ($value in '1/1', 'Interview.mov', '640x360', 'MPEG-4', 'PCM') { if (!((Texts) -contains $value)) { throw "Angabe fehlt: $value" } }
+    foreach ($value in '1/1', 'Interview.mov', '640x360', 'MPEG-4', 'SDR', 'PCM') { if (!((Texts) -contains $value)) { throw "Angabe fehlt: $value" } }
     Write-Host "Ergebnis: D, C, E $bars"
     Photo '3-fortschritt'
     for ($i = 0; $i -lt 960 -and !($output = Get-ChildItem $folder -Filter 'Interview_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
@@ -177,15 +177,19 @@ try {
     # Ein Ordner mit einer kaputten Datei und einem langen Namen: eine Zeile, der Fehler steht darunter.
     $several = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui-ordner"
     Set-Content "$several/a kaputt.mov" 'kein Video'
-    Copy-Item $source "$several/b $('sehr langer Dateiname ' * 7).mov"
+    # Das zweite Video ist HDR. Ohne 10 Bit rechnet die App es nach SDR um und zeigt das an.
+    ffmpeg -v error -y -stream_loop 9 -i $source -t 20 -vf 'scale=out_color_matrix=bt709,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,zscale=t=linear:npl=203,format=gbrpf32le,zscale=t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=203,format=yuv420p10le' -c:v libx265 -x265-params log-level=error -c:a copy "$several/b $('sehr langer Dateiname ' * 7).mov"
+    if ($LASTEXITCODE -ne 0) { throw 'HDR-Testvideo fehlt' }
     # Der Testrechner hat keine Grafikkarte: Die App nimmt die CPU und sagt es.
-    Click 'HD small'; Choose 'Encoder' 'GPU'; Click 'Save preset'
-    if (!((Texts) -contains 'GPU')) { throw 'GPU steht nicht auf dem Knopf' }
+    Click 'HD small'; Choose 'Codec' 'x265 10-bit'; Choose 'Codec' 'x265 8-bit'; Choose 'Encoder' 'GPU'; Choose 'Resolution' 'Original'; Choose 'Bitrate' 'Normal  7–30 Mbit/s'; Photo '4-codec'; Choose 'Resolution' 'HD  1280 × 720'; Choose 'Bitrate' 'Small  5 Mbit/s'; Click 'Save preset'
+    if (!((Texts) -match '^GPU.x265')) { throw 'GPU steht nicht auf dem Knopf' }
     Drag-To 'HD small' $several.FullName
     for ($i = 0; $i -lt 300 -and !((Texts) -match '^\d+:\d\d / \d+:\d\d$'); $i++) { Start-Sleep -Milliseconds 100 }
-    if (!((Texts) -contains '2/2')) { throw 'Position fehlt' }
-    if (!((Texts) -match '^No suitable GPU encoder')) { throw 'Kein Hinweis auf die CPU' }
-    if (!((Texts) -contains '1280x720@25p')) { throw 'Echte Bildrate fehlt auf dem Knopf' }
+    $shown = Texts
+    if (!($shown -contains '2/2')) { throw 'Position fehlt' }
+    if (!($shown -match '^No suitable GPU encoder')) { throw 'Kein Hinweis auf die CPU' }
+    if (!($shown -contains 'HDR → SDR')) { throw 'Kein Hinweis auf die Umrechnung von HDR' }
+    if (!($shown -contains '1280x720@25p')) { throw 'Echte Bildrate fehlt auf dem Knopf' }
     Photo '5-mehrere'
     Find 'Close' -seconds 120 | Out-Null
     if (!((Texts) -contains '1 of 2 files failed') -or !((Texts) -match '^a kaputt.mov: ')) { throw 'Fehler nicht angezeigt' }

@@ -10,6 +10,12 @@ public sealed record VideoStream(
     /// <summary>Die Angabe der Datei ist nicht vertrauenswürdig, die Bildrate muss an den Bildern selbst gemessen werden.</summary>
     public bool RateIsDoubtful { get; init; }
     public string Codec { get; init; } = "";
+    public string Primaries { get; init; } = "";
+    public bool IsHdr => Transfer is "smpte2084" or "arib-std-b67";
+    /// <summary>Hellster Wert in Nits laut Metadaten, sonst der übliche Wert 1000.</summary>
+    public double PeakNits { get; init; } = 1000;
+    /// <summary>Dolby Vision Profil 5. Die Farben stimmen dort nur mit den Dolby-Daten, die FFmpeg nicht anwendet.</summary>
+    public bool NeedsDolbyVision { get; init; }
 
     /// <summary>Größe in quadratischen Pixeln, Drehung eingerechnet.</summary>
     public (int Width, int Height) DisplaySize
@@ -98,6 +104,8 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
             Text(s, "pix_fmt"))
         {
             Codec = Text(s, "codec_name"),
+            Primaries = Text(s, "color_primaries"),
+            NeedsDolbyVision = SideData(s).Any(d => Text(d, "dv_profile") == "5"),
             // FLV übernimmt den Durchschnitt ungeprüft aus den Metadaten, dort stehen auch Werte wie 1000.
             RateIsDoubtful = FrameRates.Value(rate) > 61 || (isFlv && FrameRates.Value(average) > 0 && rate != exact),
         };
@@ -119,12 +127,32 @@ public sealed record MediaInfo(double DurationSeconds, VideoStream? Video, IRead
         return this with { Video = Video with { FrameRate = rate, RateIsDoubtful = false } };
     }
 
+    /// <summary>Ergänzt bei HDR die Helligkeit aus den Metadaten des ersten Bildes.</summary>
+    /// <param name="framesJson">Ausgabe von ffprobe -show_frames.</param>
+    public MediaInfo WithPeak(string framesJson)
+    {
+        using var doc = JsonDocument.Parse(framesJson);
+        if (Video is null || !doc.RootElement.TryGetProperty("frames", out var frames) || frames.GetArrayLength() == 0) return this;
+        double content = 0, display = 0;
+        foreach (var d in SideData(frames[0]))
+        {
+            content = Math.Max(content, Number(Text(d, "max_content")));
+            var parts = Text(d, "max_luminance").Split('/');
+            if (parts.Length == 2 && Number(parts[1]) > 0) display = Number(parts[0]) / Number(parts[1]);
+        }
+        var peak = content > 0 ? content : display;
+        // Manche Dateien nennen unsinnige Werte. Unter 300 Nits gäbe es kaum etwas umzurechnen.
+        return peak > 0 ? this with { Video = Video with { PeakNits = Math.Clamp(peak, 300, 10000) } } : this;
+    }
+
+    private static IEnumerable<JsonElement> SideData(JsonElement e) =>
+        e.TryGetProperty("side_data_list", out var list) ? list.EnumerateArray() : [];
+
     private static bool IsRotated(JsonElement e)
     {
         var rotation = 0.0;
-        if (e.TryGetProperty("side_data_list", out var sideData))
-            foreach (var d in sideData.EnumerateArray())
-                if (Text(d, "rotation") is { Length: > 0 } r) rotation = Number(r);
+        foreach (var d in SideData(e))
+            if (Text(d, "rotation") is { Length: > 0 } r) rotation = Number(r);
         return Math.Abs(Math.Round(rotation / 90) % 2) == 1;
     }
 

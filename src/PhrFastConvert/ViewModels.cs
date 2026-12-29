@@ -49,7 +49,7 @@ public sealed class SlotViewModel(int number, Preset preset) : Observable
     public MediaInfo? Source { set { _source = value; Changed(nameof(Summary)); } }
     /// <summary>Mit geschützten Leerzeichen, damit eine Zeile nur nach dem Komma umbricht und nicht vor „light“.</summary>
     public IReadOnlyList<string> Summary => _preset.SummaryFor(_source)
-        .Select(line => line.Replace("Denoise ", "Denoise\u00A0").Replace("Sharpen ", "Sharpen\u00A0")).ToArray();
+        .Select(line => line.Replace("Denoise ", "Denoise\u00A0").Replace("Sharpen ", "Sharpen\u00A0").Replace("GPU ", "GPU\u00A0").Replace("x265 ", "x265\u00A0").Replace("-bit", "\u2011bit")).ToArray();
     public string TextColor => HexColor.TextOn(Preset.Color);
     /// <summary>Etwas heller als das Preset, damit auch dunkle Farben sichtbar leuchten.</summary>
     public string GlowColor => HexColor.Lighten(Preset.Color, 0.3);
@@ -90,6 +90,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Off"), new(true, "On")];
 
     public IReadOnlyList<Option> SharpenLevels { get; } = [new(Sharpen.Off, "Off"), new(Sharpen.Light, "Light"), new(Sharpen.Medium, "Medium")];
+    public IReadOnlyList<Option> Codecs { get; } = Enum.GetValues<VideoCodec>().Select(c => new Option(c, Preset.Describe(c))).ToArray();
     public IReadOnlyList<Option> Encoders { get; } = [new(VideoEncoder.Cpu, "CPU"), new(VideoEncoder.Gpu, "GPU")];
 
     public string Name { get => _draft.Name; set => Set(_draft with { Name = value }); }
@@ -103,6 +104,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public Denoise Denoise { get => _draft.Denoise; set => Set(_draft with { Denoise = value }); }
     public bool Superscale { get => _draft.Superscale; set => Set(_draft with { Superscale = value }); }
 
+    public VideoCodec Codec { get => _draft.Codec; set => Set(_draft with { Codec = value }); }
     public VideoEncoder Encoder { get => _draft.Encoder; set => Set(_draft with { Encoder = value }); }
     public Sharpen Sharpen { get => _draft.Sharpen; set => Set(_draft with { Sharpen = value }); }
 
@@ -177,7 +179,7 @@ public sealed class JobViewModel(string source, int slot, Preset preset) : Obser
     public void Start() { State = JobState.Running; _time.Start(); Changed(); }
     /// <summary>Lässt die Restzeit auch zwischen zwei Fortschrittsmeldungen weiterlaufen.</summary>
     public void Tick() { if (State == JobState.Running) Changed(nameof(Times)); }
-    public void Describe(MediaInfo info) { Original = SourceSummary.Of(info); Changed(); }
+    public void Describe(MediaInfo info) { Original = SourceSummary.Of(info, preset); Changed(); }
     public void Report(double progress) { if (State == JobState.Running) { _estimate.Report(progress, _time.Elapsed); Progress = progress; Changed(); } }
     public void Finish(string output) { State = JobState.Done; _time.Stop(); Progress = 1; FileName = Path.GetFileName(output); Changed(); }
     public void Fail(string error) { State = JobState.Failed; Progress = 0; _error = error; Changed(); }
