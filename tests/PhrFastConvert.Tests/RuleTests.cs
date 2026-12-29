@@ -121,11 +121,32 @@ public class RuleTests
         Assert.Equal(expected, info.WithMeasuredRate(times).Video!.FrameRate);
     }
 
+    [Theory]
+    [InlineData("smpte2084", VideoCodec.X264, "HDR → SDR")]
+    [InlineData("arib-std-b67", VideoCodec.X265, "HDR → SDR")]
+    [InlineData("smpte2084", VideoCodec.X265TenBit, "HDR")]
+    [InlineData("bt709", VideoCodec.X265TenBit, "SDR")]
+    [InlineData("", VideoCodec.X264, "SDR")]
+    public void Progress_area_tells_whether_hdr_is_converted(string transfer, VideoCodec codec, string expected)
+    {
+        var info = new MediaInfo(1, new(0, 1920, 1080, 1, false, false, "", transfer), []);
+        Assert.Equal(expected, SourceSummary.Of(info, Preset.Defaults[0] with { Codec = codec }).Range);
+    }
+
+    [Fact]
+    public void Codec_is_readable_on_the_button()
+    {
+        var preset = Preset.Defaults[0] with { Codec = VideoCodec.X265TenBit };
+        Assert.Equal("x265 10-bit", preset.Summary[2]);
+        Assert.Equal("GPU x265 10-bit", (preset with { Encoder = VideoEncoder.Gpu }).Summary[2]);
+        Assert.Equal(2, Preset.Defaults[0].Summary.Count);
+    }
+
     [Fact]
     public void Source_is_summarised_for_the_progress_area()
     {
         var video = new VideoStream(0, 1920, 1080, 1, true, false, "", "", FrameRate: "30000/1001") { Codec = "h264" };
-        Assert.Equal(new("1080x1920", "29.97", "H.264", "2× PCM, AAC"),
+        Assert.Equal(new("1080x1920", "29.97", "H.264", "2× PCM, AAC", "SDR"),
             SourceSummary.Of(new(1, video, [new(1, "pcm_s16le", 48000), new(2, "pcm_s24le", 48000), new(3, "aac", 48000)])));
         Assert.Equal(SourceSummary.Unknown with { AudioCodec = "MP3" }, SourceSummary.Of(new(1, null, [new(0, "mp3", 44100)])));
     }

@@ -74,15 +74,16 @@ public static class FfmpegArguments
             }, "-f", "image2pipe", "pipe:1"];
 
     /// <summary>Erster Teil beim Superscaling: Original entrauschen, Halbbilder auflösen, als rohes RGB ausgeben.</summary>
-    public static IReadOnlyList<string> DecodeRaw(string source, VideoStream video, DenoiseFilter? denoise, string rate)
+    public static IReadOnlyList<string> DecodeRaw(string source, Preset preset, VideoStream video, DenoiseFilter? denoise, string rate)
     {
         var (w, h) = video.DisplaySize;
         return
         [
             "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", .. denoise?.GlobalArguments ?? [],
             "-i", FileUrl(source), "-map", $"0:{video.Index}", "-vf",
-            FirstSteps(video, denoise) + $"fps={rate}:start_time=0,"
-                + $"scale={w}:{h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix={InputMatrix(video)}:out_range=pc,format=rgb24",
+            FirstSteps(video, denoise) + $"fps={rate}:start_time=0,{(ToneMaps(preset, video) ? ToneMap(video) + "," : "")}"
+                + $"scale={w}:{h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix={(ToneMaps(preset, video) ? "bt709" : InputMatrix(video))}:out_range=pc,"
+                + $"format={RawFormat(IsTenBit(preset))}",
             "-f", "rawvideo", "pipe:1",
         ];
     }
@@ -107,7 +108,7 @@ public static class FfmpegArguments
         var args = new List<string> { "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y" };
         var audioOnly = IsAudioOnly(preset, info);
         if (raw is not null)
-            args.AddRange(["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", $"{raw.Width}x{raw.Height}", "-framerate", raw.FrameRate, "-i", "pipe:0"]);
+            args.AddRange(["-f", "rawvideo", "-pix_fmt", RawFormat(raw.Deep), "-s", $"{raw.Width}x{raw.Height}", "-framerate", raw.FrameRate, "-i", "pipe:0"]);
         else if (denoise is not null && !audioOnly)
             args.AddRange(denoise.GlobalArguments);
         args.AddRange(["-i", FileUrl(source)]);
@@ -116,9 +117,14 @@ public static class FfmpegArguments
         if (!audioOnly)
         {
             var rate = preset.MbitsFor(info.Video!);
-            args.AddRange(["-map", raw is null ? $"0:{info.Video!.Index}" : "0:0", "-vf", VideoFilter(preset, info.Video!, denoise, raw), "-fps_mode", "cfr"]);
-            args.AddRange(VideoEncoder(encoder, rate));
-            if (ConvertsToBt709(info.Video!))
+            var video = info.Video!;
+            var filter = VideoFilter(preset, video, denoise, raw);
+            args.AddRange(raw is not null && KeepsHdr(preset, video)
+                ? ["-filter_complex", $"[0:0]{filter}[picture];{HdrMetadata(preset, video)}", "-map", "[video]"]
+                : ["-map", raw is null ? $"0:{video.Index}" : "0:0", "-vf", filter]);
+            args.AddRange(["-fps_mode", "cfr"]);
+            args.AddRange(VideoEncoder(encoder, preset.Codec, rate));
+            if (ConvertsToBt709(preset, video))
                 args.AddRange(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]);
         }
 
@@ -150,12 +156,23 @@ public static class FfmpegArguments
     }
 
     /// <summary>Codec, Bitrate und Format des Videos.</summary>
-    /// <param name="gpu">Null nimmt x264 auf der CPU.</param>
-    public static IReadOnlyList<string> VideoEncoder(GpuEncoder? gpu, double mbits) =>
-    [
-        "-c:v", gpu?.Codec ?? "libx264", .. gpu?.Options ?? ["-preset", "medium"], "-profile:v", "high", "-g", "250", "-pix_fmt", gpu?.PixelFormat ?? "yuv420p",
-        "-b:v", Kbits(mbits), "-maxrate", Kbits(mbits * 1.5), "-bufsize", Kbits(mbits * 2),
-    ];
+    /// <param name="gpu">Null nimmt x264 oder x265 auf der CPU.</param>
+    public static IReadOnlyList<string> VideoEncoder(GpuEncoder? gpu, VideoCodec codec, double mbits)
+    {
+        var (h265, deep) = (codec != VideoCodec.X264, codec == VideoCodec.X265TenBit);
+        return
+        [
+            "-c:v", gpu is not null ? (h265 ? "hevc_" : "h264_") + gpu.Suffix : h265 ? "libx265" : "libx264",
+            .. gpu?.Options ?? ["-preset", "medium"],
+            // Dolby Vision gilt nur für das unveränderte Bild und fällt deshalb weg.
+            .. gpu is null && h265 ? (string[])["-x265-params", "log-level=error", "-dolbyvision", "0"] : [],
+            "-profile:v", deep ? "main10" : h265 ? "main" : "high", "-g", "250",
+            "-pix_fmt", (gpu, deep) switch { (null, true) => "yuv420p10le", (null, false) => "yuv420p", (_, true) => "p010le", _ => gpu.PixelFormat },
+            "-b:v", Kbits(mbits), "-maxrate", Kbits(mbits * 1.5), "-bufsize", Kbits(mbits * 2),
+            // Mit dieser Kennung spielen auch Apple-Geräte und Windows die Datei ab.
+            .. h265 ? (string[])["-tag:v", "hvc1"] : [],
+        ];
+    }
 
     // Feste Reihenfolge: Denoising steht ganz vorn, vor jedem anderen Arbeitsschritt.
     private static string FirstSteps(VideoStream video, DenoiseFilter? denoise) =>
@@ -167,15 +184,65 @@ public static class FfmpegArguments
         // Die Zieldatei hat immer eine konstante Bildrate, auch bei „Wie Original“.
         var fps = $"fps={FrameRates.Target(preset.FrameRate, video)}:start_time=0,";
         // Ganz am Ende und nur die Helligkeit. Ohne festes Format könnte FFmpeg vorher nach RGB und danach mit falscher Matrix zurück wandeln.
-        var end = (SharpenFilter(preset.Sharpen) is { } sharpen ? $",format=yuv420p,{sharpen}:planes=1" : "") + ",setsar=1";
-        if (raw is not null) return $"{fps}scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv{end}";
-        var color = ConvertsToBt709(video) ? $":in_color_matrix={InputMatrix(video)}:out_color_matrix=bt709:out_range=tv" : "";
+        var format = IsTenBit(preset) ? "yuv420p10le" : "yuv420p";
+        var end = $",format={format}{(SharpenFilter(preset.Sharpen) is { } sharpen ? $",{sharpen}:planes=1" : "")},setsar=1";
+        if (raw is not null)
+            return $"{fps}scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix={(ConvertsToBt709(preset, video) ? "bt709" : "bt2020")}:out_range=tv{end}"
+                + $",setparams={ColorTags(preset, video)}";
+        if (ToneMaps(preset, video))
+        {
+            // Die Umrechnung ist aufwendig und läuft deshalb auf dem kleineren der beiden Bilder.
+            var (scale, map) = ($"scale={w}:{h}:flags=lanczos", ToneMap(video));
+            return $"{FirstSteps(video, denoise)}{fps}{((long)w * h < (long)video.Width * video.Height ? $"{scale},{map}" : $"{map},{scale}")}{end}";
+        }
+        var color = ConvertsToBt709(preset, video) ? $":in_color_matrix={InputMatrix(video)}:out_color_matrix=bt709:out_range=tv" : "";
         return $"{FirstSteps(video, denoise)}{fps}scale={w}:{h}:flags=lanczos{color}{end}";
     }
 
-    // HDR- und BT.2020-Material behält seine Farbkennung.
-    internal static bool ConvertsToBt709(VideoStream v) =>
-        !v.Matrix.StartsWith("bt2020", StringComparison.Ordinal) && v.Transfer is not ("smpte2084" or "arib-std-b67");
+    private static bool IsTenBit(Preset preset) => preset.Codec == VideoCodec.X265TenBit;
+    private static string RawFormat(bool deep) => deep ? "rgb48le" : "rgb24";
+
+    /// <summary>HDR bleibt nur mit 10 Bit erhalten, sonst wird es nach SDR umgerechnet.</summary>
+    public static bool KeepsHdr(Preset preset, VideoStream v) => v.IsHdr && IsTenBit(preset);
+    private static bool ToneMaps(Preset preset, VideoStream v) => v.IsHdr && !IsTenBit(preset);
+
+    // HDR und SDR mit BT.2020 behalten ihre Farben.
+    private static bool ConvertsToBt709(Preset preset, VideoStream v) =>
+        ToneMaps(preset, v) || (!v.IsHdr && !v.Matrix.StartsWith("bt2020", StringComparison.Ordinal));
+
+    /// <summary>
+    /// HDR nach SDR. 150 Nits werden zu Weiß in SDR. Darunter bleibt das Bild fast unverändert, darüber staucht mobius die Lichter,
+    /// statt sie abzuschneiden. In Vergleichen mit bekanntem SDR-Original lag das am nächsten.
+    /// </summary>
+    private static string ToneMap(VideoStream v)
+    {
+        const double white = 150;
+        var peak = (v.PeakNits / white).ToString("0.##", CultureInfo.InvariantCulture);
+        return $"setparams={SourceColors(v)},zscale=t=linear:npl={white:0},format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak={peak},"
+            + "zscale=t=bt709:m=bt709:r=tv:d=ordered,format=yuv444p10le,"
+            // Die Angaben gelten für das HDR-Bild und wären im neuen falsch.
+            + "sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL";
+    }
+
+    // Fehlt eine Angabe, gilt der übliche Wert für HDR.
+    private static string SourceColors(VideoStream v)
+    {
+        static string Or(string value, string usual) => value is "" or "unknown" or "reserved" ? usual : value;
+        return $"color_primaries={Or(v.Primaries, "bt2020")}:color_trc={Or(v.Transfer, "bt2020-10")}:colorspace={(v.Matrix == "gbr" ? "gbr" : Or(v.Matrix, "bt2020nc"))}";
+    }
+
+    private static string ColorTags(Preset preset, VideoStream v) =>
+        ConvertsToBt709(preset, v) ? "color_primaries=bt709:color_trc=bt709:colorspace=bt709" : SourceColors(v with { Matrix = "bt2020nc" });
+
+    // Rohe Bilder tragen keine HDR-Metadaten. mergeplanes nimmt sie vom ersten Bild des Originals und die Farben vom vergrößerten.
+    private static string HdrMetadata(Preset preset, VideoStream v)
+    {
+        var (w, h) = OutputSize(preset, v);
+        var rate = FrameRates.Target(preset.FrameRate, v);
+        var (n, d) = rate.Split('/') is [var a, var b] ? (a, b) : (rate, "1");
+        return $"[1:{v.Index}]trim=end_frame=1,scale={w}:{h},format=yuv420p10le,setsar=1,loop=-1:1,settb={d}/{n},setpts=N[metadata];"
+            + $"[picture]settb={d}/{n}[timed];[metadata][timed]mergeplanes=map0s=1:map1s=1:map1p=1:map2s=1:map2p=2:format=yuv420p10le,setparams={ColorTags(preset, v)}[video]";
+    }
 
     private static string InputMatrix(VideoStream v) => v.Matrix switch
     {
@@ -183,6 +250,7 @@ public static class FfmpegArguments
         "smpte170m" or "bt470bg" => "bt601",
         "smpte240m" => "smpte240m",
         "fcc" => "fcc",
+        _ when v.IsHdr || v.Matrix.StartsWith("bt2020", StringComparison.Ordinal) => "bt2020",
         // Ohne Kennung gilt die übliche Regel: SD ist BT.601, ab 720 Zeilen BT.709.
         _ => Math.Min(v.Width, v.Height) >= 720 ? "bt709" : "bt601",
     };

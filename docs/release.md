@@ -5,8 +5,9 @@ Windows app that converts videos, audio files and images by drag and drop, with 
 **Install:** download the ZIP, unpack it and start `phr-fast-convert.exe`. FFmpeg is included. The app is not signed, so Windows may show a warning the first time.
 
 **What it does:**
-- MP4 with H.264 in UHD, FHD, 1600 × 900, HD, the original size or your own sizes, always with a constant frame rate
+- MP4 with H.264 or H.265 (8 or 10 bit) in UHD, FHD, 1600 × 900, HD, the original size or your own sizes, always with a constant frame rate
 - Encoding on the CPU or on NVIDIA, AMD and Intel graphics
+- HDR is kept with 10 bit, otherwise converted to SDR
 - Audio unchanged or as normalized AAC; audio only as MP3, AAC or Opus
 - Images as PNG with the same size rules, including transparency
 - Optional denoising, superscaling and sharpening for each preset. Superscaling needs a graphics card with DirectX 12.

@@ -15,7 +15,7 @@ public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string
         var options = $"s={(level == Denoise.Light ? 4 : 8)}:p=7:r=11";
         var filter = useGpu
             ? $"bench=start,format={GpuFormats},hwupload,nlmeans_vulkan={options},hwdownload,format={GpuFormats},bench=stop"
-            : $"nlmeans={options}";
+            : CpuFilter($"nlmeans={options}", video.PixelFormat);
         if (video.Interlaced)
         {
             // Halbbilder zeigen verschiedene Zeitpunkte. Jedes wird für sich entrauscht und wieder eingefügt.
@@ -23,6 +23,19 @@ public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string
             filter = $"setfield={field},separatefields,{filter},weave=first_field={first},setfield={field}";
         }
         return new(useGpu ? ["-loglevel", "level+info", "-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"] : [], filter);
+    }
+
+    // Auf der CPU kennt nlmeans nur 8 Bit. Deshalb rechnet es an einer 8-Bit-Kopie, und nur die Änderung kommt zum Original dazu.
+    // So bleiben die feinen Abstufungen von 10 Bit erhalten.
+    private static string CpuFilter(string nlmeans, string pixelFormat)
+    {
+        if (!StillImage.IsDeep(pixelFormat)) return nlmeans;
+        var chroma = pixelFormat.Contains("422", StringComparison.Ordinal) || pixelFormat.StartsWith("p21", StringComparison.Ordinal) ? "422"
+            : pixelFormat.Contains("444", StringComparison.Ordinal) || pixelFormat.StartsWith("gbr", StringComparison.Ordinal) ? "444" : "420";
+        var (small, deep) = ($"yuv{chroma}p", $"yuv{chroma}p10le");
+        return $"format={deep},split[dn1][dn2];[dn2]scale=sws_dither=none,format={small},split[dn3][dn4];[dn3]format={deep}[dn5];[dn4]{nlmeans},format={deep}[dn6];"
+            // Rechnet Original − Kopie + entrauschte Kopie. sws_dither=none, weil sonst das Muster der Umwandlung im Bild bliebe.
+            + "[dn1][dn5]blend=all_mode=grainextract[dn7];[dn7][dn6]blend=all_mode=grainmerge";
     }
 
     /// <summary>Entrauscht ein Testbild auf der Grafikkarte. Klappt das nicht, bleibt nur der viel langsamere CPU-Filter.</summary>

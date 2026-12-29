@@ -47,15 +47,15 @@
             <StackPanel DataContext="{Binding Editor}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="180" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="180" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="106" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="134" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="146" />
                     </Grid.ColumnDefinitions>
@@ -76,26 +76,30 @@
                         <TextBlock Style="{StaticResource Heading}" Text="fps" />
                         <ComboBox ItemsSource="{Binding Rates}" SelectedValue="{Binding Rate}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="fps" />
                     </StackPanel>
-                    <StackPanel Grid.Column="6" Grid.ColumnSpan="3">
+                    <StackPanel Grid.Column="6">
                         <TextBlock Style="{StaticResource Heading}" Text="Bitrate" />
                         <ComboBox ItemsSource="{Binding Qualities}" SelectedValue="{Binding Quality}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Bitrate" />
                     </StackPanel>
-                    <StackPanel Grid.Column="10" ToolTip="CPU: x264, best quality. GPU: usually faster, uses NVIDIA NVENC, AMD AMF or Intel Quick Sync, whichever is available.">
+                    <StackPanel Grid.Column="8" ToolTip="x264 plays everywhere. x265 looks better at the same bitrate but takes longer. Only x265 10-bit keeps HDR, the others convert it to SDR.">
+                        <TextBlock Style="{StaticResource Heading}" Text="Codec" />
+                        <ComboBox ItemsSource="{Binding Codecs}" SelectedValue="{Binding Codec}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Codec" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="10" ToolTip="CPU: best quality. GPU: usually faster, uses NVIDIA NVENC, AMD AMF or Intel Quick Sync, whichever is available.">
                         <TextBlock Style="{StaticResource Heading}" Text="Encoder" />
                         <ComboBox ItemsSource="{Binding Encoders}" SelectedValue="{Binding Encoder}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Encoder" />
                     </StackPanel>
                 </Grid>
                 <Grid Margin="0,12,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="180" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="180" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="106" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="134" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="146" />
                     </Grid.ColumnDefinitions>
@@ -181,6 +185,8 @@
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="108" />
                         <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="92" />
+                        <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="146" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
@@ -203,11 +209,15 @@
                         <TextBlock Style="{StaticResource Heading}" Text="Video" />
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.VideoCodec}" ToolTip="{Binding Original.VideoCodec}" /></Border>
                     </StackPanel>
-                    <StackPanel Grid.Column="10">
+                    <StackPanel Grid.Column="10" ToolTip="Brightness range of the original. “HDR → SDR” means that it is being converted.">
+                        <TextBlock Style="{StaticResource Heading}" Text="Range" />
+                        <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.Range}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="12">
                         <TextBlock Style="{StaticResource Heading}" Text="Audio" />
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.AudioCodec}" ToolTip="{Binding Original.AudioCodec}" /></Border>
                     </StackPanel>
-                    <StackPanel Grid.Column="12">
+                    <StackPanel Grid.Column="14">
                         <TextBlock Style="{StaticResource Heading}" Text="Total / left" />
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Times}" ToolTip="{Binding Times}" /></Border>
                     </StackPanel>

@@ -1,25 +1,29 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace PhrFastConvert.Core;
 
 /// <summary>Bilder, die als rohes RGB aus der Vergrößerung kommen.</summary>
-public sealed record RawPicture(int Width, int Height, string FrameRate);
+/// <param name="Deep">16 statt 8 Bit pro Farbe.</param>
+public sealed record RawPicture(int Width, int Height, string FrameRate, bool Deep = false);
 
 /// <summary>Vergrößert Bilder mit Real-ESRGAN (realesr-general-x4v3) um den Faktor 2 oder 4.</summary>
 public sealed class Superscaler : IDisposable
 {
     private readonly InferenceSession _session;
     private readonly int _scale;
+    private readonly bool _deep;
 
     /// <param name="allowCpu">Für Tests. Auf der CPU dauert ein FullHD-Bild viele Sekunden.</param>
-    public Superscaler(int scale, bool allowCpu = false)
+    /// <param name="deep">Bilder mit 16 statt 8 Bit pro Farbe.</param>
+    public Superscaler(int scale, bool allowCpu = false, bool deep = false)
     {
         _scale = scale;
-        using var stream = typeof(Superscaler).Assembly.GetManifestResourceStream($"realesr-general-x{scale}.onnx")!;
-        var model = new byte[stream.Length];
-        stream.ReadExactly(model);
+        _deep = deep;
+        // Alle Netze teilen sich die Gewichte. Aneinandergehängt ergeben beide Dateien das vollständige Modell.
+        byte[] model = [.. Resource("weights"), .. Resource($"x{scale}{(deep ? "-16bit" : "")}")];
         try
         {
             using var options = Options();
@@ -37,9 +41,17 @@ public sealed class Superscaler : IDisposable
         }
     }
 
+    private static byte[] Resource(string name)
+    {
+        using var stream = typeof(Superscaler).Assembly.GetManifestResourceStream($"realesr-general-{name}.onnx")!;
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
     public string Device { get; }
 
-    /// <summary>2 oder 4, oder null, wenn das Bild nicht wächst. HDR bleibt außen vor, weil das Netz nur 8-Bit-SDR kennt.</summary>
+    /// <summary>2 oder 4, oder null, wenn das Bild nicht wächst.</summary>
     public static int? ScaleFor(Preset preset, VideoStream video)
     {
         if (!preset.Superscale || preset.FixedSize is not { } target) return null;
@@ -47,7 +59,7 @@ public sealed class Superscaler : IDisposable
         var (sourceW, sourceH) = video.DisplaySize;
         var growth = Math.Max((double)w / sourceW, (double)h / sourceH);
         // Unter 1 % Unterschied ist es nur Rundung.
-        return !FfmpegArguments.ConvertsToBt709(video) || growth < 1.01 ? null : growth > 2 ? 4 : 2;
+        return growth < 1.01 ? null : growth > 2 ? 4 : 2;
     }
 
     /// <summary>Liest rohe Bilder, vergrößert sie und schreibt sie weiter. Schließt <paramref name="output"/> am Ende.</summary>
@@ -55,7 +67,7 @@ public sealed class Superscaler : IDisposable
     public async Task<long> PumpAsync(Stream input, Stream output, int width, int height, CancellationToken cancel, StageMeter? meter = null)
     {
         // Lesen, Rechnen und Schreiben laufen gleichzeitig. Wenige Puffer kreisen, der Speicherbedarf bleibt fest.
-        var inputSize = checked(width * height * 3);
+        var inputSize = checked(width * height * (_deep ? 6 : 3));
         var (freeIn, freeOut) = (Ring(inputSize), Ring(checked(inputSize * _scale * _scale)));
         var (read, enlarged) = (Channel.CreateUnbounded<byte[]>(), Channel.CreateUnbounded<byte[]>());
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -126,10 +138,17 @@ public sealed class Superscaler : IDisposable
 
     private void Enlarge1(byte[] source, byte[] result, int width, int height)
     {
-        using var x = OrtValue.CreateTensorValueFromMemory(source, [1, height, width, 3]);
-        using var y = OrtValue.CreateTensorValueFromMemory(result, [1, height * _scale, width * _scale, 3]);
-        using var options = new RunOptions();
-        _session.Run(options, ["input"], [x], ["output"], [y]);
+        var type = _deep ? TensorElementType.UInt16 : TensorElementType.UInt8;
+        unsafe
+        {
+            fixed (byte* from = source, to = result)
+            {
+                using var x = OrtValue.CreateTensorValueWithData(OrtMemoryInfo.DefaultInstance, type, [1, height, width, 3], (nint)from, source.Length);
+                using var y = OrtValue.CreateTensorValueWithData(OrtMemoryInfo.DefaultInstance, type, [1, height * _scale, width * _scale, 3], (nint)to, result.Length);
+                using var options = new RunOptions();
+                _session.Run(options, ["input"], [x], ["output"], [y]);
+            }
+        }
     }
 
     private static Channel<byte[]> Ring(int size)

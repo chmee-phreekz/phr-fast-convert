@@ -8,6 +8,8 @@ public enum AudioMode { Passthrough, Aac }
 /// <summary>Format für „Nur Audio“.</summary>
 public enum AudioFormat { Mp3, Aac, Opus }
 public enum VideoEncoder { Cpu, Gpu }
+/// <summary>Videoformat. Nur mit 10 Bit bleibt HDR erhalten.</summary>
+public enum VideoCodec { X264, X265, X265TenBit }
 public enum Sharpen { Off, Light, Medium }
 public enum Denoise { Off, Light, Strong }
 
@@ -30,7 +32,7 @@ public sealed record Preset(
     string Target, Quality Quality, AudioMode Audio, string Name = "",
     Denoise Denoise = Denoise.Off, bool Superscale = false, string Color = Preset.DefaultColor,
     FrameRate FrameRate = FrameRate.Original, AudioFormat AudioFormat = AudioFormat.Mp3,
-    Sharpen Sharpen = Sharpen.Off, VideoEncoder Encoder = VideoEncoder.Cpu)
+    Sharpen Sharpen = Sharpen.Off, VideoEncoder Encoder = VideoEncoder.Cpu, VideoCodec Codec = VideoCodec.X264)
 {
     public const string DefaultColor = "#454A4C";
 
@@ -54,6 +56,8 @@ public sealed record Preset(
     [JsonIgnore] public string AutoName => IsAudioOnly ? $"Audio {FormatName(AudioFormat)}" : $"{Target} {Quality.ToString().ToLowerInvariant()}";
 
     private static string FormatName(AudioFormat format) => format switch { AudioFormat.Aac => "AAC", AudioFormat.Opus => "Opus", _ => "MP3" };
+
+    public static string Describe(VideoCodec codec) => codec switch { VideoCodec.X265 => "x265 8-bit", VideoCodec.X265TenBit => "x265 10-bit", _ => "x264" };
 
     /// <summary>Bitrate von „Nur Audio“ in kbit/s.</summary>
     public static int Kbits(AudioFormat format) => format == AudioFormat.Opus ? 160 : 192;
@@ -105,7 +109,7 @@ public sealed record Preset(
         var bitrate = video is null ? MbitsText : $"{Text(MbitsFor(video))} Mbit/s";
         var extras = new[]
         {
-            Encoder == VideoEncoder.Gpu ? "GPU" : "",
+            $"{(Encoder == VideoEncoder.Gpu ? "GPU " : "")}{(Codec != VideoCodec.X264 ? Describe(Codec) : "")}".Trim(),
             Denoise switch { Denoise.Light => "Denoise light", Denoise.Strong => "Denoise strong", _ => "" },
             Superscale && FixedSize is not null ? "Superscale" : "",
             Sharpen switch { Sharpen.Light => "Sharpen light", Sharpen.Medium => "Sharpen medium", _ => "" },

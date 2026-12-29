@@ -38,7 +38,8 @@ The new file is saved next to the original, for example `Interview_P1_2026122821
 | **Resolution** | Original, UHD, FHD, 900p, HD, your [own sizes](#your-own-sizes-and-bitrates), or Audio only |
 | **fps** | Original, 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 |
 | **Bitrate** | Big, Normal or Small. The list shows the value in Mbit/s. |
-| **Encoder** | CPU (x264) or GPU (NVIDIA NVENC, AMD AMF or Intel Quick Sync) |
+| **Codec** | x264, x265 8-bit or x265 10-bit |
+| **Encoder** | CPU or GPU (NVIDIA NVENC, AMD AMF or Intel Quick Sync) |
 | **Color** | Color of the tile, from the picker or as a hex value |
 | **Audio** | AAC normalized or Passthrough. For Audio only: MP3 192, AAC 192 or Opus 160 kbit/s |
 | **Denoising** | Off, Light or Strong |
@@ -51,13 +52,17 @@ With **Audio only**, the audio list offers the three formats and the video setti
 
 ![Settings of an audio-only preset](docs/audio-only.png)
 
-**CPU or GPU?** The CPU gives the best quality for the bitrate and is the default. The GPU is usually faster and keeps the CPU free, but can look slightly worse at low bitrates. The app finds the graphics card by itself. If none can encode the video, it uses the CPU and tells you.
+**Which codec?** x264 creates H.264, which plays everywhere, and is the default. x265 creates H.265 (HEVC). It looks better at the same bitrate, but encoding on the CPU takes about twice as long, and some older devices and browsers cannot play it. x265 10-bit shows fewer steps in smooth areas such as skies, and it is the only choice that keeps [HDR](#hdr).
+
+**CPU or GPU?** The CPU gives the best quality for the bitrate and is the default. The GPU is usually faster and keeps the CPU free, but can look slightly worse at low bitrates. The app finds the graphics card by itself. If none can encode the video with the chosen codec, it uses the CPU and tells you.
 
 ## While converting
 
 ![Progress of a running conversion](docs/progress.png)
 
-The upper row shows the position in the queue, the file name, resolution, frame rate and codecs of the original, and the estimated total and remaining time. The preset in use glows.
+The upper row shows the position in the queue, the file name, resolution, frame rate, codecs and brightness range of the original, and the estimated total and remaining time. The preset in use glows.
+
+**Range** shows `SDR` or `HDR`. `HDR → SDR` means that the video is being converted because the codec of the preset cannot keep HDR.
 
 The three small bars show where the time per frame goes. The highest bar is what slows the conversion down most. The values are estimates.
 
@@ -149,17 +154,45 @@ The presets are stored in `presets.json` in the same folder. Copy both files to 
 | HD | 1280 × 720 | 10 Mbit/s | 7 Mbit/s | 5 Mbit/s |
 | Original | unchanged | value of the closest size | value of the closest size | value of the closest size |
 
+**Bitrate and CRF compared**
+
+The app encodes with a target bitrate (VBR) that may briefly rise to 1.5 times its value. If you know CRF from other programs, this table shows which CRF value creates about the same bitrate with x264, preset medium, at 25 fps:
+
+| Size | Bitrate | Camera footage | Camera footage with noise | Animation |
+| --- | --- | --- | --- | --- |
+| FHD | 25 Mbit/s | 16–18 | 20–21 | 11 |
+| FHD | 14 Mbit/s | 20–21 | 22 | 15 |
+| FHD | 12 Mbit/s | 21 | 22–23 | 16 |
+| FHD | 8 Mbit/s | 23–25 | 24–25 | 20 |
+| HD | 10 Mbit/s | 17–18 | 21–26 | 13 |
+| HD | 7 Mbit/s | 19–21 | 23–28 | 15 |
+| HD | 5 Mbit/s | 21–24 | 24–29 | 17 |
+
+These are rough guide values, measured with a few short clips. They depend heavily on the content: at CRF 20, our FHD clips needed between 8 and 31 Mbit/s. CRF keeps the quality constant and lets the file size vary, a bitrate does the opposite.
+
 **Video**
 
-- Videos always become MP4 with H.264 and square pixels. The aspect ratio stays: if the video is wider than the chosen size, the width is fixed, otherwise the height. Smaller videos are enlarged.
+- Videos always become MP4 with H.264 or H.265 and square pixels. The aspect ratio stays: if the video is wider than the chosen size, the width is fixed, otherwise the height. Smaller videos are enlarged.
 - The steps always run in this order: denoising, superscaling, scaling, sharpening, encoding.
-- HDR videos keep their color information, they are not converted to SDR.
+- HDR is kept or converted to SDR, see [HDR](#hdr).
 
 **Resolution “Original”**
 
 - The bitrate comes from the size closest to the video. A 1920 × 1080 video gets the values of FHD, a 640 × 360 video those of HD. Portrait videos count like landscape videos.
 - Superscaling has no effect, because nothing is enlarged.
-- Videos with an odd width or height lose one pixel, because H.264 needs even values.
+- Videos with an odd width or height lose one pixel, because the codecs need even values.
+
+<a id="hdr"></a>**HDR**
+
+| Codec of the preset | HDR10 and HLG videos |
+| --- | --- |
+| x264, x265 8-bit | Converted to SDR (BT.709). Highlights are compressed instead of cut off. |
+| x265 10-bit | Stay HDR. Color space, transfer curve, mastering display, MaxCLL and MaxFALL are passed on. |
+
+- Denoising, superscaling and sharpening keep the 10 bits and the HDR metadata.
+- HDR10+ and Dolby Vision add data for every single scene. These are dropped, and the video is treated as the HDR10 or HLG video it is based on.
+- Dolby Vision profile 5, used by some streaming services, has no such base. The app reports an error instead of creating wrong colors.
+- SDR videos stay SDR, also with x265 10-bit.
 
 **Frame rate**
 
@@ -184,7 +217,7 @@ The presets are stored in `presets.json` in the same folder. Copy both files to 
 
 - All three are off by default and can be combined freely.
 - Denoising uses the FFmpeg filter nlmeans, on the graphics card through Vulkan, otherwise much slower on the CPU.
-- Superscaling enlarges smaller videos and images with the neural network Real-ESRGAN. It needs a graphics card with DirectX 12. HDR and BT.2020 videos are scaled the normal way.
+- Superscaling enlarges smaller videos and images with the neural network Real-ESRGAN. It needs a graphics card with DirectX 12.
 - Sharpening uses the FFmpeg filter cas, which sharpens edges without bright or dark fringes.
 
 To try them out, use the [test video](testvideo) with three noise levels.

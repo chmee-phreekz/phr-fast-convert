@@ -98,7 +98,7 @@ public sealed class StageMeter
     internal static double[] Split(IReadOnlyList<(string Name, double Seconds)> threads, Role role, int cores)
     {
         // Unter Linux erben die Helfer den Namen, der Haupt-Thread ist dort der älteste.
-        var filter = threads.Where(t => t.Name.StartsWith("vf", StringComparison.Ordinal)).Select(t => t.Seconds).FirstOrDefault();
+        var filter = threads.Where(t => t.Name.StartsWith("vf", StringComparison.Ordinal) || t.Name.StartsWith("fc", StringComparison.Ordinal)).Select(t => t.Seconds).FirstOrDefault();
         var decode = threads.Where(t => t.Name.StartsWith("dec", StringComparison.Ordinal) || t.Name.StartsWith("dmx", StringComparison.Ordinal)
             || t.Name.StartsWith("av:", StringComparison.Ordinal)).Sum(t => t.Seconds);
         var rest = threads.Sum(t => t.Seconds) - decode;

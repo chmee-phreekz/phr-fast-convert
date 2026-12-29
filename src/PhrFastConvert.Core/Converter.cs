@@ -11,7 +11,7 @@ public sealed class ConversionException(string message) : Exception(message);
 public sealed partial class Converter(string ffmpeg, string ffprobe)
 {
     private bool? _denoiseOnGpu;
-    private readonly Dictionary<(int Width, int Height), GpuEncoder?> _gpuEncoders = [];
+    private readonly Dictionary<(VideoCodec Codec, int Width, int Height), GpuEncoder?> _gpuEncoders = [];
 
     /// <summary>Für Tests: Superscaling notfalls sehr langsam auf der CPU rechnen.</summary>
     public bool AllowSuperscalingOnCpu { get; init; }
@@ -45,14 +45,19 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             var times = new List<string>();
             await RunAsync(ffprobe, ["-v", "error", "-of", "csv=p=0", "-select_streams", $"{info.Video.Index}",
                 "-show_entries", "packet=pts_time", "-read_intervals", "%+60", "file:" + source], times.Add, null, cancel);
-            return info.WithMeasuredRate(times);
+            info = info.WithMeasuredRate(times);
         }
-        if (info.Video is null || !(info.IsImage || isGif)) return info;
+        if (info.Video is null) return info;
+        if (info.IsImage || isGif) return info.WithFrames(await FramesAsync(source, info.Video, 2, cancel));
+        return info.Video.IsHdr ? info.WithPeak(await FramesAsync(source, info.Video, 1, cancel)) : info;
+    }
 
-        json.Clear();
-        await RunAsync(ffprobe, ["-v", "error", "-of", "json", "-select_streams", $"{info.Video.Index}", "-show_frames", "-read_intervals", "%+#2", "file:" + source],
+    private async Task<string> FramesAsync(string source, VideoStream video, int count, CancellationToken cancel)
+    {
+        var json = new StringBuilder();
+        await RunAsync(ffprobe, ["-v", "error", "-of", "json", "-select_streams", $"{video.Index}", "-show_frames", "-read_intervals", $"%+#{count}", "file:" + source],
             line => json.AppendLine(line), null, cancel);
-        return info.WithFrames(json.ToString());
+        return json.ToString();
     }
 
     /// <returns>Pfad der neuen Datei.</returns>
@@ -90,6 +95,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         var audioOnly = FfmpegArguments.IsAudioOnly(preset, info);
         if (info.Video is null && info.Audio.Count == 0) throw new ConversionException("Not a video, audio or image file");
         if (audioOnly && info.Audio.Count == 0) throw new ConversionException("The file has no audio track");
+        if (!audioOnly && info.Video!.NeedsDolbyVision)
+            throw new ConversionException("Dolby Vision profile 5 is not supported, the colors would be wrong");
 
         var peaks = new Dictionary<int, double>();
         foreach (var track in FfmpegArguments.OutputTracks(preset, info))
@@ -111,15 +118,15 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
             GpuEncoder? encoder = null;
             if (!audioOnly)
             {
-                if (preset.Encoder == VideoEncoder.Gpu) encoder = await GpuEncoderAsync(FfmpegArguments.OutputSize(preset, info.Video!), cancel);
+                if (preset.Encoder == VideoEncoder.Gpu) encoder = await GpuEncoderAsync(preset.Codec, FfmpegArguments.OutputSize(preset, info.Video!), cancel);
                 onEncoder?.Invoke(encoder?.Name ?? (preset.Encoder == VideoEncoder.Gpu ? CpuFallback : "CPU"));
             }
             var denoise = audioOnly ? null : await DenoiseFilterAsync(preset, info.Video!, cancel);
             if (!audioOnly && Superscaler.ScaleFor(preset, info.Video!) is { } scale)
             {
                 var (w, h) = info.Video!.DisplaySize;
-                var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.SuperscaleRate(preset, info.Video));
-                await SuperscaleAsync(scale, w, h, FfmpegArguments.DecodeRaw(source, info.Video, denoise, raw.FrameRate),
+                var raw = new RawPicture(w * scale, h * scale, FfmpegArguments.SuperscaleRate(preset, info.Video), preset.Codec == VideoCodec.X265TenBit);
+                await SuperscaleAsync(scale, raw.Deep, w, h, FfmpegArguments.DecodeRaw(source, preset, info.Video, denoise, raw.FrameRate),
                     FfmpegArguments.Convert(source, partial, preset, info, peaks, raw: raw, encoder: encoder), OnProgress, meter, encoder is not null, cancel);
             }
             else
@@ -214,10 +221,11 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     /// <summary>Meldung, wenn das Preset die Grafikkarte verlangt, aber keine das Video kodieren kann.</summary>
     public const string CpuFallback = "CPU (no suitable GPU encoder found)";
 
-    private async Task<GpuEncoder?> GpuEncoderAsync((int Width, int Height) size, CancellationToken cancel)
+    private async Task<GpuEncoder?> GpuEncoderAsync(VideoCodec codec, (int Width, int Height) size, CancellationToken cancel)
     {
-        if (!_gpuEncoders.TryGetValue(size, out var encoder))
-            _gpuEncoders[size] = encoder = await GpuEncoder.FindAsync(ffmpeg, size.Width, size.Height, cancel);
+        var key = (codec, size.Width, size.Height);
+        if (!_gpuEncoders.TryGetValue(key, out var encoder))
+            _gpuEncoders[key] = encoder = await GpuEncoder.FindAsync(ffmpeg, codec, size.Width, size.Height, cancel);
         return encoder;
     }
 
@@ -234,10 +242,10 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
 
     /// <summary>Ein FFmpeg liest und entrauscht, das Netz vergrößert, ein zweites FFmpeg schreibt die Zieldatei.</summary>
     private async Task SuperscaleAsync(
-        int scale, int width, int height, IReadOnlyList<string> decode, IReadOnlyList<string> encode,
+        int scale, bool deep, int width, int height, IReadOnlyList<string> decode, IReadOnlyList<string> encode,
         Action<string> onProgress, StageMeter? meter, bool gpuEncodes, CancellationToken cancel)
     {
-        using var scaler = await Task.Run(() => new Superscaler(scale, AllowSuperscalingOnCpu), cancel);
+        using var scaler = await Task.Run(() => new Superscaler(scale, AllowSuperscalingOnCpu, deep), cancel);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         // Beide Prozesse geben ihre Datenströme hierher ab und laufen, bis das letzte Bild durch ist.
         var decoded = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
