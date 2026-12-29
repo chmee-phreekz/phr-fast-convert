@@ -20,9 +20,9 @@ public sealed class TimeEstimate
 
     public TimeSpan? Remaining(TimeSpan elapsed) => Total is { } t ? (t > elapsed ? t - elapsed : TimeSpan.Zero) : null;
 
-    /// <summary>Zum Beispiel „42 % · noch etwa 1:20 · insgesamt etwa 2:20“.</summary>
+    /// <summary>Zum Beispiel „42 % · insgesamt 2:20 · Rest 1:20“.</summary>
     public string Describe(double progress, TimeSpan elapsed) =>
-        $"{(int)(progress * 100)} %" + (Total is { } total ? $" · noch etwa {Text(Remaining(elapsed)!.Value)} · insgesamt etwa {Text(total)}" : "");
+        $"{(int)(progress * 100)} %" + (Total is { } total ? $" · insgesamt {Text(total)} · Rest {Text(Remaining(elapsed)!.Value)}" : "");
 
     public static string Text(TimeSpan time)
     {

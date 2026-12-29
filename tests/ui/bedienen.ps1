@@ -45,8 +45,8 @@ function Open-App {
 }
 # Zieht die Datei mit der echten Maus auf ein Quadrat.
 Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);'
-function Drag-To($name) {
-    Start-Process pwsh -ArgumentList '-NoProfile', '-STA', '-File', "`"$PSScriptRoot/ziehen.ps1`"", '-Datei', "`"$source`"" -NoNewWindow
+function Drag-To($name, $path = $source) {
+    Start-Process pwsh -ArgumentList '-NoProfile', '-STA', '-File', "`"$PSScriptRoot/ziehen.ps1`"", '-Datei', "`"$path`"" -NoNewWindow
     $root = $auto::RootElement
     Find 'Quelle' $root 40 | Out-Null
     Start-Sleep 1
@@ -140,7 +140,7 @@ try {
 
     Drag-To 'UHD big'
     Find 'Abbrechen' | Out-Null
-    for ($i = 0; $i -lt 300 -and !($time = (Texts) -match 'noch etwa .* insgesamt etwa'); $i++) { Start-Sleep -Milliseconds 100 }
+    for ($i = 0; $i -lt 300 -and !($time = (Texts) -match 'insgesamt .* Rest'); $i++) { Start-Sleep -Milliseconds 100 }
     if (!$time) { throw 'Keine Restzeit' }
     Write-Host "Ergebnis: Anzeige $time"
     Photo '3-fortschritt'
@@ -156,6 +156,19 @@ try {
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
     if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale) { throw 'Preset nicht gespeichert' }
+
+    # Ein Ordner mit einer kaputten Datei und einem langen Namen: eine Zeile, der Fehler steht darunter.
+    $several = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui-ordner"
+    Set-Content "$several/a kaputt.mov" 'kein Video'
+    Copy-Item $source "$several/b $('sehr langer Dateiname ' * 7).mov"
+    Drag-To 'HD small' $several.FullName
+    for ($i = 0; $i -lt 300 -and !((Texts) -match 'insgesamt .* Rest'); $i++) { Start-Sleep -Milliseconds 100 }
+    if (!((Texts) -contains 'Datei 2 von 2 · ')) { throw 'Position fehlt' }
+    Photo '5-mehrere'
+    Find 'Schließen' -seconds 120 | Out-Null
+    if (!((Texts) -contains '1 von 2 Dateien fehlgeschlagen') -or !((Texts) -match '^a kaputt.mov: ')) { throw 'Fehler nicht angezeigt' }
+    Photo '6-fehler'
+    Click 'Schließen'
 
     # Dasselbe Preset über die Kommandozeile, mit den eben in der App gespeicherten Einstellungen.
     & $App --list

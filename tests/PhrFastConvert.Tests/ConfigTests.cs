@@ -102,7 +102,7 @@ public sealed class ConfigTests : IDisposable
         Assert.Equal("10 %", estimate.Describe(0.1, S(20)));
         estimate.Report(0.2, S(30));            // 10 % in 10 Sekunden
         Assert.Equal(110, estimate.Total!.Value.TotalSeconds, 3);
-        Assert.Equal("20 % · noch etwa 1:20 · insgesamt etwa 1:50", estimate.Describe(0.2, S(30)));
+        Assert.Equal("20 % · insgesamt 1:50 · Rest 1:20", estimate.Describe(0.2, S(30)));
         Assert.Equal(TimeSpan.Zero, estimate.Remaining(S(500)));
         Assert.Equal("1:01:05", TimeEstimate.Text(S(3665)));
     }
