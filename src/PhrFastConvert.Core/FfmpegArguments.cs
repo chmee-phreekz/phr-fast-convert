@@ -102,7 +102,7 @@ public static class FfmpegArguments
     /// <param name="raw">Gesetzt beim Superscaling: Das Bild kommt vergrößert über die Standardeingabe statt aus der Datei.</param>
     public static IReadOnlyList<string> Convert(
         string source, string destination, Preset preset, MediaInfo info, IReadOnlyDictionary<int, double> peaksDb,
-        DenoiseFilter? denoise = null, RawPicture? raw = null)
+        DenoiseFilter? denoise = null, RawPicture? raw = null, GpuEncoder? encoder = null)
     {
         var args = new List<string> { "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y" };
         var audioOnly = IsAudioOnly(preset, info);
@@ -117,8 +117,7 @@ public static class FfmpegArguments
         {
             var rate = preset.MbitsFor(info.Video!);
             args.AddRange(["-map", raw is null ? $"0:{info.Video!.Index}" : "0:0", "-vf", VideoFilter(preset, info.Video!, denoise, raw), "-fps_mode", "cfr"]);
-            args.AddRange(["-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-pix_fmt", "yuv420p"]);
-            args.AddRange(["-b:v", Kbits(rate), "-maxrate", Kbits(rate * 1.5), "-bufsize", Kbits(rate * 2)]);
+            args.AddRange(VideoEncoder(encoder, rate));
             if (ConvertsToBt709(info.Video!))
                 args.AddRange(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]);
         }
@@ -135,9 +134,9 @@ public static class FfmpegArguments
             }
             var gain = Gain(peaksDb.GetValueOrDefault(track.Index, double.NegativeInfinity));
             args.AddRange([$"-filter:a:{i}", $"{StereoFilter(track)},volume={gain}dB:precision=float"]);
-            var encoder = !audioOnly ? "aac" : FormatOf(preset) switch { AudioFormat.Aac => "aac", AudioFormat.Opus => "libopus", _ => "libmp3lame" };
-            args.AddRange([$"-c:a:{i}", encoder, $"-b:a:{i}", audioOnly ? $"{Preset.Kbits(FormatOf(preset))}k" : "160k"]);
-            if (encoder == "libopus") args.AddRange([$"-ar:a:{i}", "48000"]); // Opus kennt kein 44,1 kHz
+            var audioEncoder = !audioOnly ? "aac" : FormatOf(preset) switch { AudioFormat.Aac => "aac", AudioFormat.Opus => "libopus", _ => "libmp3lame" };
+            args.AddRange([$"-c:a:{i}", audioEncoder, $"-b:a:{i}", audioOnly ? $"{Preset.Kbits(FormatOf(preset))}k" : "160k"]);
+            if (audioEncoder == "libopus") args.AddRange([$"-ar:a:{i}", "48000"]); // Opus kennt kein 44,1 kHz
         }
 
         args.AddRange(!audioOnly ? ["-movflags", "+faststart", "-f", "mp4"] : FormatOf(preset) switch
@@ -149,6 +148,14 @@ public static class FfmpegArguments
         args.Add(FileUrl(destination));
         return args;
     }
+
+    /// <summary>Codec, Bitrate und Format des Videos.</summary>
+    /// <param name="gpu">Null nimmt x264 auf der CPU.</param>
+    public static IReadOnlyList<string> VideoEncoder(GpuEncoder? gpu, double mbits) =>
+    [
+        "-c:v", gpu?.Codec ?? "libx264", .. gpu?.Options ?? ["-preset", "medium"], "-profile:v", "high", "-g", "250", "-pix_fmt", gpu?.PixelFormat ?? "yuv420p",
+        "-b:v", Kbits(mbits), "-maxrate", Kbits(mbits * 1.5), "-bufsize", Kbits(mbits * 2),
+    ];
 
     // Feste Reihenfolge: Denoising steht ganz vorn, vor jedem anderen Arbeitsschritt.
     private static string FirstSteps(VideoStream video, DenoiseFilter? denoise) =>

@@ -20,14 +20,21 @@ public sealed class StageMeter
     private readonly Dictionary<Process, (Role Role, double[] Last)> _running = [];
     private readonly double[] _recent = new double[3];
     private double _gpuSeconds;
+    private bool _gpuEncodes;
+    private long _lastSample;
 
     /// <summary>Zeit, die ein Bild auf der Grafikkarte gerechnet wurde.</summary>
     internal void AddGpu(double seconds) { lock (_lock) _gpuSeconds += seconds; }
 
     /// <summary>Beobachtet einen FFmpeg-Prozess, bis das Ergebnis verworfen wird.</summary>
-    internal IDisposable Watch(Process process, Role role)
+    internal IDisposable Watch(Process process, Role role, bool gpuEncodes = false)
     {
-        lock (_lock) _running[process] = (role, new double[3]);
+        lock (_lock)
+        {
+            _running[process] = (role, new double[3]);
+            _gpuEncodes |= gpuEncodes;
+            _lastSample = Stopwatch.GetTimestamp();
+        }
         return new Watcher(() => { lock (_lock) _running.Remove(process); });
     }
 
@@ -38,17 +45,24 @@ public sealed class StageMeter
         {
             if (_running.Count == 0) return null;
             for (var i = 0; i < 3; i++) _recent[i] *= 0.7; // ältere Werte verblassen, das glättet die Anzeige
-            _recent[1] += _gpuSeconds;
+            var now0 = Stopwatch.GetTimestamp();
+            var elapsed = Stopwatch.GetElapsedTime(_lastSample, now0).TotalSeconds;
+            _lastSample = now0;
+            var fresh = new double[3];
+            fresh[1] = _gpuSeconds;
             _gpuSeconds = 0;
             foreach (var (process, (role, last)) in _running)
             {
                 if (Read(process, role) is not { } now) continue;
                 for (var i = 0; i < 3; i++)
                 {
-                    _recent[i] += Math.Max(0, now[i] - last[i]) / Environment.ProcessorCount;
+                    fresh[i] += Math.Max(0, now[i] - last[i]) / Environment.ProcessorCount;
                     last[i] = now[i];
                 }
             }
+            // Wie lange die Grafikkarte kodiert, verrät FFmpeg nicht. Ihr gehört die Zeit, die Decode und Calculate übrig lassen.
+            if (_gpuEncodes) fresh[2] = Math.Max(fresh[2], elapsed - fresh[0] - fresh[1]);
+            for (var i = 0; i < 3; i++) _recent[i] += fresh[i];
             var sum = _recent.Sum();
             return sum <= 0 ? null : new(_recent[0] / sum, _recent[1] / sum, _recent[2] / sum);
         }

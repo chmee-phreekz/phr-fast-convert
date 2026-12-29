@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Ziel)
 $ErrorActionPreference = 'Stop'
 $pakete = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
-$ordner = New-Item -ItemType Directory -Force (Join-Path $Ziel 'lizenzen')
+$ordner = New-Item -ItemType Directory -Force (Join-Path $Ziel 'licenses')
 
 function Kopiere($paket, $datei, $name) {
     # Die neueste Fassung im Paketordner ist die, die gerade eingebaut wurde.
@@ -10,11 +10,11 @@ function Kopiere($paket, $datei, $name) {
     Copy-Item (Join-Path $quelle.FullName $datei) (Join-Path $ordner $name)
 }
 Kopiere 'microsoft.ml.onnxruntime.directml' 'LICENSE' 'ONNX-Runtime.txt'
-Kopiere 'microsoft.ml.onnxruntime.directml' 'ThirdPartyNotices.txt' 'ONNX-Runtime-Bestandteile.txt'
+Kopiere 'microsoft.ml.onnxruntime.directml' 'ThirdPartyNotices.txt' 'ONNX-Runtime-ThirdParty.txt'
 Kopiere 'microsoft.ai.directml' 'LICENSE.txt' 'DirectML.txt'
-Kopiere 'microsoft.ai.directml' 'ThirdPartyNotices.txt' 'DirectML-Bestandteile.txt'
+Kopiere 'microsoft.ai.directml' 'ThirdPartyNotices.txt' 'DirectML-ThirdParty.txt'
 Kopiere 'microsoft.netcore.app.runtime.win-x64' 'LICENSE.TXT' 'dotnet.txt'
-Kopiere 'microsoft.netcore.app.runtime.win-x64' 'THIRD-PARTY-NOTICES.TXT' 'dotnet-Bestandteile.txt'
+Kopiere 'microsoft.netcore.app.runtime.win-x64' 'THIRD-PARTY-NOTICES.TXT' 'dotnet-ThirdParty.txt'
 Kopiere 'microsoft.windowsdesktop.app.runtime.win-x64' 'LICENSE' 'dotnet-WPF.txt'
 
 $projekt = Split-Path $PSScriptRoot
@@ -27,11 +27,11 @@ if ($version -notmatch '-g([0-9a-f]{7,})') { throw "Unbekannte FFmpeg-Version: $
 @"
 $version
 
-FFmpeg und die enthaltenen Bibliotheken (unter anderem x264) stehen unter der GNU General Public License, siehe LICENSE.txt.
+FFmpeg and the libraries it contains (including x264) are licensed under the GNU General Public License, see LICENSE.txt.
 
-Quellcode von FFmpeg: https://github.com/FFmpeg/FFmpeg/tree/$($Matches[1])
-Bauanleitung samt Quellen und Versionen aller Bibliotheken: https://github.com/BtbN/FFmpeg-Builds
-"@ | Set-Content -Encoding utf8 (Join-Path $Ziel 'ffmpeg/QUELLCODE.txt')
+Source code of FFmpeg: https://github.com/FFmpeg/FFmpeg/tree/$($Matches[1])
+Build scripts with the sources and versions of all libraries: https://github.com/BtbN/FFmpeg-Builds
+"@ | Set-Content -Encoding utf8 (Join-Path $Ziel 'ffmpeg/SOURCE.txt')
 
 Get-ChildItem $ordner | ForEach-Object { "Lizenz: $($_.Name) $($_.Length)" }
-Get-Content (Join-Path $Ziel 'ffmpeg/QUELLCODE.txt')
+Get-Content (Join-Path $Ziel 'ffmpeg/SOURCE.txt')

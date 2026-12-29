@@ -46,26 +46,26 @@ public sealed class SizeConfig
         {
             var reason = e switch
             {
-                JsonException { LineNumber: { } line } => $"Fehler in Zeile {line + 1}",
-                JsonException => "Der Aufbau stimmt nicht",
+                JsonException { LineNumber: { } line } => $"error in line {line + 1}",
+                JsonException => "the structure is wrong",
                 _ => e.Message.TrimEnd('.'),
             };
-            return new(Standard.Sizes, $"{FileName} konnte nicht gelesen werden: {reason}. Es gelten die eingebauten Größen und Bitraten.");
+            return new(Standard.Sizes, $"{FileName} could not be read: {reason}. The built-in sizes and bitrates are used instead.");
         }
     }
 
     private static void Check(IReadOnlyList<VideoTarget?>? sizes)
     {
-        if (sizes is null || sizes.Count == 0) throw new FormatException("Es fehlen die Größen („sizes“)");
+        if (sizes is null || sizes.Count == 0) throw new FormatException("the list “sizes” is missing or empty");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Targets.Original, Targets.AudioOnly };
         foreach (var size in sizes)
         {
-            if (size is null || string.IsNullOrWhiteSpace(size.Name)) throw new FormatException("Eine Größe hat keinen Namen");
-            if (!names.Add(size.Name)) throw new FormatException($"Den Namen „{size.Name}“ gibt es schon");
+            if (size is null || string.IsNullOrWhiteSpace(size.Name)) throw new FormatException("a size has no name");
+            if (!names.Add(size.Name)) throw new FormatException($"the name “{size.Name}” is already taken");
             if (!IsLength(size.Width) || !IsLength(size.Height))
-                throw new FormatException($"„{size.Name}“ braucht gerade Werte von 16 bis 16384 für width und height");
+                throw new FormatException($"“{size.Name}” needs even values from 16 to 16384 for width and height");
             if (new[] { size.Big, size.Normal, size.Small }.Any(m => m is not (>= 0.1 and <= 1000)))
-                throw new FormatException($"„{size.Name}“ braucht Bitraten von 0.1 bis 1000 Mbit/s");
+                throw new FormatException($"“{size.Name}” needs bitrates from 0.1 to 1000 Mbit/s");
         }
         static bool IsLength(int value) => value is >= 16 and <= 16384 && value % 2 == 0;
     }
@@ -75,8 +75,8 @@ public sealed class SizeConfig
         var lines = Standard.Sizes.Select(s =>
             FormattableString.Invariant($"    {{ \"name\": \"{s.Name}\", \"width\": {s.Width}, \"height\": {s.Height}, \"big\": {s.Big}, \"normal\": {s.Normal}, \"small\": {s.Small} }}"));
         var text = $$"""
-            // Größen und Bitraten (Mbit/s) für phr-fast-convert. Änderungen gelten nach dem nächsten Start.
-            // Wird diese Datei gelöscht, entsteht sie mit den eingebauten Werten neu.
+            // Sizes and bitrates (Mbit/s) for phr-fast-convert. Changes take effect the next time the app starts.
+            // Delete this file to get it back with the built-in values.
             {
               "sizes": [
             {{string.Join("," + Environment.NewLine, lines)}}

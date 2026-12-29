@@ -67,7 +67,7 @@ function Drag-To($name, $path = $source) {
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
 }
 function Set-Color($hex) {
-    (Find 'Hex-Farbe').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($hex)
+    (Find 'Hex color').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($hex)
     Start-Sleep -Milliseconds 300
 }
 function Photo($name) {
@@ -87,7 +87,7 @@ if ($publisher.CompanyName -ne 'chmee-phreekz' -or $publisher.LegalCopyright -no
 Write-Host "Ergebnis: Herausgeber $($publisher.CompanyName), $($publisher.LegalCopyright), Version $($publisher.ProductVersion)"
 
 $folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
-$source = Join-Path $folder.FullName 'Probe.mov'
+$source = Join-Path $folder.FullName 'Interview.mov'
 ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=20:r=25 -f lavfi -i sine=440:d=20 -c:v mpeg4 -c:a pcm_s16le $source
 
 $settings = "$env:APPDATA/phr-fast-convert"
@@ -96,7 +96,7 @@ try {
     New-Item -ItemType Directory -Force $settings | Out-Null
     Set-Content "$settings/config.json" '{ "sizes": [ kaputt'
     Open-App
-    if (!((Texts) -match 'config.json konnte nicht gelesen werden')) { throw 'Kein Hinweis auf die fehlerhafte Config-Datei' }
+    if (!((Texts) -match 'config.json could not be read')) { throw 'Kein Hinweis auf die fehlerhafte Config-Datei' }
     Photo '0-config-fehler'
     if ((Get-Content "$settings/config.json") -ne '{ "sizes": [ kaputt') { throw 'Config-Datei wurde überschrieben' }
     $process.Kill(); $process.WaitForExit()
@@ -104,26 +104,26 @@ try {
 
     Open-App
     if (!(Test-Path "$settings/config.json")) { throw 'Config-Datei wurde nicht angelegt' }
-    if ((Texts) -match 'konnte nicht gelesen') { throw 'Hinweis ohne Grund' }
+    if ((Texts) -match 'could not be read') { throw 'Hinweis ohne Grund' }
     Photo '1-start'
     $closed = $window.Current.BoundingRectangle.Height
 
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
     foreach ($tile in @('FHD big', '#2F9E8F'), @('UHD normal', '#5B6EE1'), @('HD small', '#C2478D'), @('Audio MP3', '#E3C23C'), @('Original small', '#7FB3D5')) {
-        Click $tile[0]; Set-Color $tile[1]; Click 'Preset speichern'
+        Click $tile[0]; Set-Color $tile[1]; Click 'Save preset'
     }
-    Click 'FHD small'; Set-Color '#FF8800'; Choose 'fps' '25'; Click 'Preset speichern'
+    Click 'FHD small'; Set-Color '#FF8800'; Choose 'fps' '25'; Click 'Save preset'
 
     # „Nur Audio“ hat eigene Formate.
     Click 'Audio MP3'
     Choose 'Audio' 'AAC 192 kbit/s'
     Choose 'Audio' 'Opus 160 kbit/s'
-    Click 'Preset speichern'
+    Click 'Save preset'
     if (!((Texts) -contains 'Audio Opus') -or !((Texts) -contains '1280x720@orig')) { throw 'Kurzbeschreibung stimmt nicht' }
     Click 'Audio Opus'
     Photo '1-audio'
     Choose 'Audio' 'MP3 192 kbit/s'
-    Click 'Preset speichern'
+    Click 'Save preset'
 
     # Ohne Speichern verfällt eine Änderung.
     Click 'FHD small'; Choose 'Bitrate' 'Big  25 Mbit/s'; Click 'FHD small'
@@ -132,36 +132,36 @@ try {
     Photo 'readme'
     if (!((Texts) -contains '8 Mbit/s AAC')) { throw 'Änderung galt ohne Speichern' }
 
-    (Find 'Farbe wählen').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    (Find 'Pick a color').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Start-Sleep 1
     Photo '2-farbe'
-    (Find 'Farbe wählen').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-    Choose 'Auflösung' 'Wie Original'
+    (Find 'Pick a color').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Choose 'Resolution' 'Original'
     if ((Find 'Superscale' -type ComboBox).Current.IsEnabled) { throw 'Superscale ist bei „Wie Original“ wählbar' }
-    Choose 'Auflösung' 'UHD  3840 × 2160'
+    Choose 'Resolution' 'UHD  3840 × 2160'
     Choose 'fps' '50'
     Choose 'Bitrate' 'Big  40 Mbit/s'
-    Choose 'Denoising' 'Leicht'
-    Choose 'Superscale' 'An'
-    Choose 'Superscale' 'Aus'
-    Choose 'Schärfen' 'Mittel'
-    Choose 'Schärfen' 'Leicht'
+    Choose 'Denoising' 'Light'
+    Choose 'Superscale' 'On'
+    Choose 'Superscale' 'Off'
+    Choose 'Sharpening' 'Medium'
+    Choose 'Sharpening' 'Light'
     Set-Color 'f80'
     Photo '2-einstellen'
     if ($window.Current.BoundingRectangle.Height -le $closed) { throw 'Einstellungen nicht sichtbar' }
-    Click 'Preset speichern'
+    Click 'Save preset'
 
     Drag-To 'UHD big'
-    Find 'Abbrechen' | Out-Null
+    Find 'Cancel' | Out-Null
     for ($i = 0; $i -lt 300 -and !($time = (Texts) -match '^\d+:\d\d / \d+:\d\d$'); $i++) { Start-Sleep -Milliseconds 100 }
     if (!$time) { throw 'Keine Restzeit' }
     Write-Host "Ergebnis: Anzeige $time"
     for ($i = 0; $i -lt 100 -and ($bars = @((Texts) -match '^\d+\s?%$')).Count -ne 4; $i++) { Start-Sleep -Milliseconds 100 }
     if ($bars.Count -ne 4) { throw 'Balken D, C, E ohne Werte' }
-    foreach ($value in '1/1', 'Probe.mov', '640x360', 'MPEG-4', 'PCM') { if (!((Texts) -contains $value)) { throw "Angabe fehlt: $value" } }
+    foreach ($value in '1/1', 'Interview.mov', '640x360', 'MPEG-4', 'PCM') { if (!((Texts) -contains $value)) { throw "Angabe fehlt: $value" } }
     Write-Host "Ergebnis: D, C, E $bars"
     Photo '3-fortschritt'
-    for ($i = 0; $i -lt 960 -and !($output = Get-ChildItem $folder -Filter 'Probe_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
+    for ($i = 0; $i -lt 960 -and !($output = Get-ChildItem $folder -Filter 'Interview_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
     if (!$output) { throw 'Keine Ausgabedatei' }
     Start-Sleep 1
     Photo '4-fertig'
@@ -178,15 +178,19 @@ try {
     $several = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui-ordner"
     Set-Content "$several/a kaputt.mov" 'kein Video'
     Copy-Item $source "$several/b $('sehr langer Dateiname ' * 7).mov"
+    # Der Testrechner hat keine Grafikkarte: Die App nimmt die CPU und sagt es.
+    Click 'HD small'; Choose 'Encoder' 'GPU'; Click 'Save preset'
+    if (!((Texts) -contains 'GPU')) { throw 'GPU steht nicht auf dem Knopf' }
     Drag-To 'HD small' $several.FullName
     for ($i = 0; $i -lt 300 -and !((Texts) -match '^\d+:\d\d / \d+:\d\d$'); $i++) { Start-Sleep -Milliseconds 100 }
     if (!((Texts) -contains '2/2')) { throw 'Position fehlt' }
+    if (!((Texts) -match '^No suitable GPU encoder')) { throw 'Kein Hinweis auf die CPU' }
     if (!((Texts) -contains '1280x720@25p')) { throw 'Echte Bildrate fehlt auf dem Knopf' }
     Photo '5-mehrere'
-    Find 'Schließen' -seconds 120 | Out-Null
-    if (!((Texts) -contains '1 von 2 Dateien fehlgeschlagen') -or !((Texts) -match '^a kaputt.mov: ')) { throw 'Fehler nicht angezeigt' }
+    Find 'Close' -seconds 120 | Out-Null
+    if (!((Texts) -contains '1 of 2 files failed') -or !((Texts) -match '^a kaputt.mov: ')) { throw 'Fehler nicht angezeigt' }
     Photo '6-fehler'
-    Click 'Schließen'
+    Click 'Close'
 
     # Dasselbe Preset über die Kommandozeile, mit den eben in der App gespeicherten Einstellungen.
     & $App --list
@@ -202,7 +206,7 @@ try {
     $batch = Join-Path $folder.FullName 'probe.cmd'
     "@`"$((Resolve-Path $App).Path)`" --preset 1 fehlt.mov 2>&1`r`n@echo Code %errorlevel%" | Set-Content $batch -Encoding utf8NoBOM
     $text = & cmd /c $batch
-    if ("$text" -notmatch 'nicht gefunden.*1$') { throw "Batch-Datei bekam: $text" }
+    if ("$text" -notmatch 'not found.*1$') { throw "Batch-Datei bekam: $text" }
 }
 catch { Photo 'fehler'; throw }
 finally { if (!$process.HasExited) { $process.Kill() } }

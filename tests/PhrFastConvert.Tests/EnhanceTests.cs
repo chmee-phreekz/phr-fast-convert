@@ -73,9 +73,35 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     }
 
     [Fact]
+    public void Gpu_encoder_replaces_x264_and_keeps_the_bitrate()
+    {
+        var none = new Dictionary<int, double>();
+        var cpu = FfmpegArguments.Convert("a", "b", Enhanced, Info, none);
+        Assert.Contains("libx264", cpu);
+        foreach (var gpu in GpuEncoder.All)
+        {
+            var args = FfmpegArguments.Convert("a", "b", Enhanced, Info, none, encoder: gpu);
+            Assert.Contains(gpu.Codec, args);
+            Assert.DoesNotContain("libx264", args);
+            Assert.Equal(cpu[cpu.ToList().IndexOf("-b:v") + 1], args[args.ToList().IndexOf("-b:v") + 1]);
+        }
+    }
+
+    [Fact]
+    public async Task Without_a_gpu_encoder_the_cpu_is_used_and_reported()
+    {
+        // Größer als jede Grafikkarte H.264 kodieren kann. So gilt der Test auch auf Rechnern mit passender Karte.
+        var source = Make("breit.mkv", "-f lavfi -i testsrc2=s=8192x64:d=0.2 -c:v ffv1");
+        var used = "";
+        var result = await _converter.ConvertAsync(source, 1, new(Targets.Original, Quality.Small, AudioMode.Aac, Encoder: VideoEncoder.Gpu), onEncoder: name => used = name);
+        Assert.Equal(Converter.CpuFallback, used);
+        Assert.Equal((8192, "h264"), ((await _converter.ProbeAsync(result)).Video!.Width, (await _converter.ProbeAsync(result)).Video!.Codec));
+    }
+
+    [Fact]
     public void All_options_are_off_by_default()
     {
-        Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false, Sharpen.Off), (p.Denoise, p.Superscale, p.Sharpen)));
+        Assert.All(Preset.Defaults, p => Assert.Equal((Denoise.Off, false, Sharpen.Off, VideoEncoder.Cpu), (p.Denoise, p.Superscale, p.Sharpen, p.Encoder)));
         Assert.Null(DenoiseFilter.For(Denoise.Off, Interlaced, true));
     }
 
