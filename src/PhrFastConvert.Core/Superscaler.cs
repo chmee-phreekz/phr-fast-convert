@@ -30,7 +30,7 @@ public sealed class Superscaler : IDisposable
         }
         catch (Exception e) when (e is OnnxRuntimeException or EntryPointNotFoundException or DllNotFoundException)
         {
-            if (!allowCpu) throw new ConversionException("Superscaling braucht eine Grafikkarte mit DirectX 12: " + e.Message);
+            if (!allowCpu) throw new ConversionException("Superscaling needs a graphics card with DirectX 12: " + e.Message);
             using var options = Options();
             _session = new(model, options);
             Device = "CPU";

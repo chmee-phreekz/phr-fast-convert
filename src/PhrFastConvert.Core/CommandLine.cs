@@ -15,22 +15,23 @@ public sealed class CommandLine(
     public const int Ok = 0, Failed = 1, WrongUsage = 2, Cancelled = 130;
 
     private const string Help = """
-        Konvertiert Dateien mit einem Preset aus phr-fast-convert.
+        Converts files with a preset from phr-fast-convert.
 
-          phr-fast-convert --preset <Nummer oder Name> <Datei> [<Datei> ...]
+          phr-fast-convert --preset <number or name> <file> [<file> ...]
           phr-fast-convert --list
 
-          -p, --preset   Preset 1 bis 6 oder sein Name, so wie in der App eingestellt
-          -l, --list     zeigt alle Presets
-          -h, --help     zeigt diese Hilfe
-          --version      zeigt die Version
+          -p, --preset   preset 1 to 6 or its name, as set up in the app
+          -l, --list     lists all presets
+          -h, --help     shows this help
+          --version      shows the version
+          --             everything after this is a file, even if it starts with "-"
 
-        Beispiele:
+        Examples:
           phr-fast-convert --preset 1 "C:\Videos\Interview.mov"
           phr-fast-convert --preset "FHD small" C:\Videos\*.mov
 
-        Die neue Datei liegt im Ordner des Originals.
-        Rückgabewert: 0 = alles fertig, 1 = mindestens eine Datei fehlgeschlagen, 2 = falscher Aufruf, 130 = abgebrochen
+        The new file is saved in the folder of the original.
+        Exit code: 0 = all done, 1 = at least one file failed, 2 = wrong usage, 130 = cancelled
         """;
 
     public async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancel = default)
@@ -49,12 +50,12 @@ public sealed class CommandLine(
                 else if (arg == "--version") return Print(Version);
                 else if (arg is "-l" or "--list") return ListPresets();
                 else if (arg is "-p" or "--preset")
-                    wanted = ++i < args.Count ? args[i] : throw new UsageException("Nach --preset fehlt die Nummer oder der Name.");
+                    wanted = ++i < args.Count ? args[i] : throw new UsageException("--preset needs a number or a name.");
                 else if (arg.StartsWith("--preset=", StringComparison.Ordinal)) wanted = arg["--preset=".Length..];
-                else throw new UsageException($"Unbekannte Option: {arg}");
+                else throw new UsageException($"Unknown option: {arg}");
             }
-            if (wanted is null) throw new UsageException("Es fehlt das Preset, zum Beispiel --preset 1.");
-            if (files.Count == 0) throw new UsageException("Es fehlt die Datei.");
+            if (wanted is null) throw new UsageException("The preset is missing, for example --preset 1.");
+            if (files.Count == 0) throw new UsageException("The file is missing.");
             WarnAboutConfig();
             var slot = FindSlot(wanted);
             return await ConvertAllAsync(slot, files, cancel);
@@ -62,12 +63,12 @@ public sealed class CommandLine(
         catch (UsageException e)
         {
             messages.WriteLine(e.Message);
-            messages.WriteLine("Hilfe: phr-fast-convert --help");
+            messages.WriteLine("Help: phr-fast-convert --help");
             return WrongUsage;
         }
         catch (OperationCanceledException)
         {
-            messages.WriteLine("Abgebrochen.");
+            messages.WriteLine("Cancelled.");
             return Cancelled;
         }
     }
@@ -76,7 +77,7 @@ public sealed class CommandLine(
     {
         if (converter is null)
         {
-            messages.WriteLine("FFmpeg fehlt. ffmpeg.exe und ffprobe.exe gehören in den Ordner „ffmpeg“ neben der App.");
+            messages.WriteLine("FFmpeg is missing. ffmpeg.exe and ffprobe.exe belong in the folder “ffmpeg” next to the app.");
             return Failed;
         }
         var preset = store.Load()[slot];
@@ -86,8 +87,13 @@ public sealed class CommandLine(
             var progress = showProgress ? new ProgressLine(messages, Path.GetFileName(file)) : null;
             try
             {
-                if (!File.Exists(file)) throw new ConversionException("Datei nicht gefunden");
-                var result = await converter.ConvertAsync(file, slot + 1, preset, progress, cancel);
+                if (!File.Exists(file)) throw new ConversionException("File not found");
+                var result = await converter.ConvertAsync(file, slot + 1, preset, progress, cancel, onEncoder: name =>
+                {
+                    if (name != Converter.CpuFallback) return;
+                    progress?.Clear();
+                    messages.WriteLine($"{Path.GetFileName(file)}: No suitable GPU encoder found, using the CPU.");
+                });
                 progress?.Clear();
                 output.WriteLine(result);
             }
@@ -117,8 +123,8 @@ public sealed class CommandLine(
         return matches.Length switch
         {
             1 => matches[0],
-            0 => throw new UsageException($"Preset „{wanted}“ gibt es nicht. --list zeigt alle."),
-            _ => throw new UsageException($"Mehrere Presets heißen „{wanted}“. Bitte die Nummer angeben."),
+            0 => throw new UsageException($"There is no preset “{wanted}”. --list shows all of them."),
+            _ => throw new UsageException($"Several presets are called “{wanted}”. Please use the number."),
         };
     }
 
@@ -143,7 +149,7 @@ public sealed class CommandLine(
         if (File.Exists(path) || name.AsSpan().IndexOfAny('*', '?') < 0) return [path];
         var folder = Path.GetDirectoryName(path) is { Length: > 0 } d ? d : ".";
         var found = Directory.Exists(folder) ? Directory.GetFiles(folder, name).Order().ToArray() : [];
-        return found.Length > 0 ? found : throw new UsageException($"Keine Datei passt zu {path}");
+        return found.Length > 0 ? found : throw new UsageException($"No file matches {path}");
     }
 
     private int Print(string text)

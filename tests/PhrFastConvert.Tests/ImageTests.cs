@@ -224,7 +224,7 @@ public sealed class ImageTests : IDisposable
     {
         var path = Write("a.png", 64, 36, (_, _) => (1, 2, 3, 255), Png);
         var error = await Assert.ThrowsAsync<ConversionException>(() => _converter.ConvertAsync(path, 5, Preset.Defaults[4]));
-        Assert.Contains("nur Ton", error.Message);
+        Assert.Contains("audio only", error.Message);
         Assert.Single(Directory.GetFiles(_folder));
     }
 }

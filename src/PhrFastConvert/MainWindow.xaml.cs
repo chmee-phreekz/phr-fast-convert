@@ -24,7 +24,7 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => KeepOnScreen();
         Closing += (_, e) =>
         {
-            if (_model.IsRunning && MessageBox.Show(this, "Es läuft noch eine Konvertierung. Abbrechen und beenden?", Title,
+            if (_model.IsRunning && MessageBox.Show(this, "A conversion is still running. Cancel it and quit?", Title,
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 e.Cancel = true;
             else if (_model.IsRunning)

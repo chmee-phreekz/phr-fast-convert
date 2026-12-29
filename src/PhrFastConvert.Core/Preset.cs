@@ -7,6 +7,7 @@ public enum Quality { Big, Normal, Small }
 public enum AudioMode { Passthrough, Aac }
 /// <summary>Format für „Nur Audio“.</summary>
 public enum AudioFormat { Mp3, Aac, Opus }
+public enum VideoEncoder { Cpu, Gpu }
 public enum Sharpen { Off, Light, Medium }
 public enum Denoise { Off, Light, Strong }
 
@@ -29,7 +30,7 @@ public sealed record Preset(
     string Target, Quality Quality, AudioMode Audio, string Name = "",
     Denoise Denoise = Denoise.Off, bool Superscale = false, string Color = Preset.DefaultColor,
     FrameRate FrameRate = FrameRate.Original, AudioFormat AudioFormat = AudioFormat.Mp3,
-    Sharpen Sharpen = Sharpen.Off)
+    Sharpen Sharpen = Sharpen.Off, VideoEncoder Encoder = VideoEncoder.Cpu)
 {
     public const string DefaultColor = "#454A4C";
 
@@ -80,7 +81,7 @@ public sealed record Preset(
         }
     }
 
-    private static string Text(double mbits) => mbits.ToString("0.###", CultureInfo.CurrentCulture);
+    private static string Text(double mbits) => mbits.ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>Die wichtigen Einstellungen für den Preset-Knopf, zum Beispiel „1920x1080@25p“ und „8 Mbit/s AAC“.</summary>
     [JsonIgnore] public IReadOnlyList<string> Summary => SummaryFor(null);
@@ -88,8 +89,8 @@ public sealed record Preset(
     /// <param name="source">Die Datei, die gerade läuft. Mit ihr stehen statt „orig“ die echten Werte da.</param>
     public IReadOnlyList<string> SummaryFor(MediaInfo? source)
     {
-        if (SizeIsMissing) return ["Größe fehlt in", SizeConfig.FileName];
-        if (IsAudioOnly) return [Describe(AudioFormat), "normalisiert"];
+        if (SizeIsMissing) return ["Size missing in", SizeConfig.FileName];
+        if (IsAudioOnly) return [Describe(AudioFormat), "normalized"];
         var video = source is { IsImage: false } ? source.Video : null;
 
         var fps = FrameRate != FrameRate.Original ? FrameRates.Name(FrameRate) + "p"
@@ -100,13 +101,14 @@ public sealed record Preset(
             var (w, h) = FfmpegArguments.OutputSize(this, video);
             size = $"{w}x{h}";
         }
-        var picture = FixedSize is null && fps == "orig" ? "Größe und fps original" : $"{size}@{fps}";
+        var picture = FixedSize is null && fps == "orig" ? "Original size and fps" : $"{size}@{fps}";
         var bitrate = video is null ? MbitsText : $"{Text(MbitsFor(video))} Mbit/s";
         var extras = new[]
         {
-            Denoise switch { Denoise.Light => "Denoise leicht", Denoise.Strong => "Denoise stark", _ => "" },
+            Encoder == VideoEncoder.Gpu ? "GPU" : "",
+            Denoise switch { Denoise.Light => "Denoise light", Denoise.Strong => "Denoise strong", _ => "" },
             Superscale && FixedSize is not null ? "Superscale" : "",
-            Sharpen switch { Sharpen.Light => "Schärfen leicht", Sharpen.Medium => "Schärfen mittel", _ => "" },
+            Sharpen switch { Sharpen.Light => "Sharpen light", Sharpen.Medium => "Sharpen medium", _ => "" },
         }.Where(e => e.Length > 0).ToArray();
         string[] lines = [picture, $"{bitrate} {(Audio == AudioMode.Aac ? "AAC" : "Passthrough")}"];
         return extras.Length > 0 ? [.. lines, string.Join(", ", extras)] : lines;

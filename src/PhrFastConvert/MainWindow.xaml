@@ -42,7 +42,7 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <!-- Zwei Zeilen. Name und Farbe sind gleich breit. -->
+        <!-- Zwei Zeilen mit denselben Spalten. -->
         <Border Background="{StaticResource Panel}" Padding="24,16,24,20" Visibility="{Binding ShowSettings, Converter={StaticResource Show}}">
             <StackPanel DataContext="{Binding Editor}">
                 <Grid>
@@ -51,30 +51,38 @@
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="240" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="4*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="146" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Style="{StaticResource Heading}" Text="{Binding Heading}" />
                         <Grid>
                             <TextBox x:Name="NameBox" Style="{StaticResource Input}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="24"
-                                     AutomationProperties.Name="Name des Presets" />
+                                     AutomationProperties.Name="Preset name" />
                             <TextBlock Text="{Binding Draft.AutoName}" Foreground="#9AA1A3" Margin="11,0" VerticalAlignment="Center"
                                        IsHitTestVisible="False" Visibility="{Binding HasNoName, Converter={StaticResource Show}}" />
                         </Grid>
                     </StackPanel>
                     <StackPanel Grid.Column="2" ToolTip="{Binding TargetInfo}">
-                        <TextBlock Style="{StaticResource Heading}" Text="Auflösung" />
-                        <ComboBox ItemsSource="{Binding TargetList}" SelectedValue="{Binding Target}" AutomationProperties.Name="Auflösung" />
+                        <TextBlock Style="{StaticResource Heading}" Text="Resolution" />
+                        <ComboBox ItemsSource="{Binding TargetList}" SelectedValue="{Binding Target}" AutomationProperties.Name="Resolution" />
                     </StackPanel>
-                    <StackPanel Grid.Column="4" ToolTip="Das Ergebnis hat immer eine konstante Bildrate">
+                    <StackPanel Grid.Column="4" ToolTip="The result always has a constant frame rate">
                         <TextBlock Style="{StaticResource Heading}" Text="fps" />
                         <ComboBox ItemsSource="{Binding Rates}" SelectedValue="{Binding Rate}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="fps" />
                     </StackPanel>
-                    <StackPanel Grid.Column="6">
+                    <StackPanel Grid.Column="6" Grid.ColumnSpan="3">
                         <TextBlock Style="{StaticResource Heading}" Text="Bitrate" />
                         <ComboBox ItemsSource="{Binding Qualities}" SelectedValue="{Binding Quality}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Bitrate" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="10" ToolTip="CPU: x264, best quality. GPU: usually faster, uses NVIDIA NVENC, AMD AMF or Intel Quick Sync, whichever is available.">
+                        <TextBlock Style="{StaticResource Heading}" Text="Encoder" />
+                        <ComboBox ItemsSource="{Binding Encoders}" SelectedValue="{Binding Encoder}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Encoder" />
                     </StackPanel>
                 </Grid>
                 <Grid Margin="0,12,0,0">
@@ -89,26 +97,26 @@
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="146" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Heading}" Text="Farbe" />
+                        <TextBlock Style="{StaticResource Heading}" Text="Color" />
                         <Grid>
                             <TextBox Text="{Binding HexText, UpdateSourceTrigger=PropertyChanged}" LostFocus="Hex_LostFocus" GotKeyboardFocus="Hex_GotFocus"
-                                     Padding="76,0,8,0" AutomationProperties.Name="Hex-Farbe">
+                                     Padding="76,0,8,0" AutomationProperties.Name="Hex color">
                                 <TextBox.Style>
                                     <Style TargetType="TextBox" BasedOn="{StaticResource Input}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding HexIsValid}" Value="False">
                                                 <Setter Property="BorderBrush" Value="#FF8A80" />
-                                                <Setter Property="ToolTip" Value="Gültig sind zum Beispiel #FF8800 oder F80" />
+                                                <Setter Property="ToolTip" Value="Valid examples are #FF8800 or F80" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBox.Style>
                             </TextBox>
                             <ToggleButton x:Name="Swatch" Width="66" HorizontalAlignment="Left" Margin="4" Background="{Binding Color}" Cursor="Hand"
-                                          ToolTip="Farbe wählen" AutomationProperties.Name="Farbe wählen" FocusVisualStyle="{StaticResource FocusRing}">
+                                          ToolTip="Pick a color" AutomationProperties.Name="Pick a color" FocusVisualStyle="{StaticResource FocusRing}">
                                 <ToggleButton.Style>
                                     <Style TargetType="ToggleButton">
                                         <Setter Property="Template">
@@ -132,26 +140,26 @@
                             </Popup>
                         </Grid>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" ToolTip="AAC Stereo mit 160 kbit/s, normalisiert auf −3 dBFS. Passthrough lässt den Ton unverändert, nur PCM wird zu AAC.">
+                    <StackPanel Grid.Column="2" ToolTip="AAC: stereo at 160 kbit/s, normalized to −3 dBFS. Passthrough keeps the audio unchanged, only PCM becomes AAC.">
                         <TextBlock Style="{StaticResource Heading}" Text="Audio" />
                         <ComboBox ItemsSource="{Binding AudioModes}" SelectedValue="{Binding Audio}" AutomationProperties.Name="Audio"
                                   Visibility="{Binding IsVideo, Converter={StaticResource Show}}" />
                         <ComboBox ItemsSource="{Binding AudioFormats}" SelectedValue="{Binding AudioFormat}" AutomationProperties.Name="Audio"
                                   Visibility="{Binding IsAudioOnly, Converter={StaticResource Show}}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="4" ToolTip="Entrauscht das Original vor allen anderen Schritten">
+                    <StackPanel Grid.Column="4" ToolTip="Removes noise from the original before any other step">
                         <TextBlock Style="{StaticResource Heading}" Text="Denoising" />
                         <ComboBox ItemsSource="{Binding DenoiseLevels}" SelectedValue="{Binding Denoise}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Denoising" />
                     </StackPanel>
-                    <StackPanel Grid.Column="6" ToolTip="Vergrößert kleinere Videos und Bilder mit Real-ESRGAN. Braucht eine Grafikkarte mit DirectX 12.">
+                    <StackPanel Grid.Column="6" ToolTip="Enlarges smaller videos and images with Real-ESRGAN. Needs a graphics card with DirectX 12.">
                         <TextBlock Style="{StaticResource Heading}" Text="Superscale" />
                         <ComboBox ItemsSource="{Binding SuperscaleModes}" SelectedValue="{Binding Superscale}" IsEnabled="{Binding CanSuperscale}" AutomationProperties.Name="Superscale" />
                     </StackPanel>
-                    <StackPanel Grid.Column="8" ToolTip="Schärft als letzter Schritt, bei Videos und Bildern">
-                        <TextBlock Style="{StaticResource Heading}" Text="Schärfen" />
-                        <ComboBox ItemsSource="{Binding SharpenLevels}" SelectedValue="{Binding Sharpen}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Schärfen" />
+                    <StackPanel Grid.Column="8" ToolTip="Sharpens videos and images as the last step">
+                        <TextBlock Style="{StaticResource Heading}" Text="Sharpening" />
+                        <ComboBox ItemsSource="{Binding SharpenLevels}" SelectedValue="{Binding Sharpen}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Sharpening" />
                     </StackPanel>
-                    <Button Grid.Column="10" Style="{StaticResource Primary}" Content="Preset speichern" Click="Save_Click" VerticalAlignment="Bottom" />
+                    <Button Grid.Column="10" Style="{StaticResource Primary}" Content="Save preset" HorizontalContentAlignment="Center" Click="Save_Click" VerticalAlignment="Bottom" />
                 </Grid>
                 <TextBlock Text="{Binding Error}" Foreground="#FF8A80" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding HasError, Converter={StaticResource Show}}" />
             </StackPanel>
@@ -176,7 +184,7 @@
                         <ColumnDefinition Width="146" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Style="{StaticResource Heading}" Text="Datei" />
+                        <TextBlock Style="{StaticResource Heading}" Text="File" />
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Position}" ToolTip="{Binding Position}" /></Border>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
@@ -184,7 +192,7 @@
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontWeight="SemiBold" /></Border>
                     </StackPanel>
                     <StackPanel Grid.Column="4">
-                        <TextBlock Style="{StaticResource Heading}" Text="Auflösung" />
+                        <TextBlock Style="{StaticResource Heading}" Text="Resolution" />
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.Size}" ToolTip="{Binding Original.Size}" /></Border>
                     </StackPanel>
                     <StackPanel Grid.Column="6">
@@ -200,7 +208,7 @@
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Original.AudioCodec}" ToolTip="{Binding Original.AudioCodec}" /></Border>
                     </StackPanel>
                     <StackPanel Grid.Column="12">
-                        <TextBlock Style="{StaticResource Heading}" Text="Zeit / Rest" />
+                        <TextBlock Style="{StaticResource Heading}" Text="Total / left" />
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Times}" ToolTip="{Binding Times}" /></Border>
                     </StackPanel>
                 </Grid>
@@ -239,6 +247,7 @@
                         <TextBlock Text="{Binding Percent}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                 </DockPanel>
+                <TextBlock Text="{Binding Notice}" Foreground="{StaticResource SoftText}" Margin="0,12,0,0" Visibility="{Binding HasNotice, Converter={StaticResource Show}}" />
                 <ScrollViewer MaxHeight="200" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding HasFailures, Converter={StaticResource Show}}">
                     <ItemsControl ItemsSource="{Binding Failures}" Focusable="False">
                         <ItemsControl.ItemTemplate>

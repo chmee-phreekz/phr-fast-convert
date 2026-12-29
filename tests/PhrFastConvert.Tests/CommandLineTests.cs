@@ -77,6 +77,6 @@ public sealed class CommandLineTests : IDisposable
         Assert.Equal(CommandLine.Ok, await Run("--list"));
         Assert.Contains("1280x720@50p 5 Mbit/s AAC", _output.ToString());
         Assert.Equal(CommandLine.Failed, await Run("-p", "1", "fehlt.mov"));
-        Assert.Contains("nicht gefunden", _messages.ToString());
+        Assert.Contains("not found", _messages.ToString());
     }
 }

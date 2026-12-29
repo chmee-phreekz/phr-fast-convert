@@ -1,14 +1,15 @@
-Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit sechs frei einstellbaren Presets konvertiert.
+Windows app that converts videos, audio files and images by drag and drop, with six presets you set up yourself.
 
-![Oberfläche](https://raw.githubusercontent.com/chmee-phreekz/phr-fast-convert/main/docs/oberflaeche.png)
+![Window with six colored presets](https://raw.githubusercontent.com/chmee-phreekz/phr-fast-convert/main/docs/settings.png)
 
-**Installieren:** ZIP herunterladen, entpacken und `phr-fast-convert.exe` starten. FFmpeg ist dabei. Die App ist nicht signiert, deshalb kann Windows beim ersten Start warnen.
+**Install:** download the ZIP, unpack it and start `phr-fast-convert.exe`. FFmpeg is included. The app is not signed, so Windows may show a warning the first time.
 
-**Kann:**
-- MP4 mit H.264 in UHD, FHD, 1600 × 900, HD oder der Originalgröße, je drei Bitraten, konstante Bildrate
-- Ton unverändert oder als AAC Stereo, normalisiert auf −3 dBFS; reine Audiodateien als MP3
-- Bilder als PNG nach denselben Größenregeln, mit Transparenz
-- Denoising und Superscaling, pro Preset zuschaltbar. Superscaling braucht eine Grafikkarte mit DirectX 12.
-- Konvertieren per Kommandozeile: `phr-fast-convert --preset 1 "C:\Videos\Interview.mov"`
+**What it does:**
+- MP4 with H.264 in UHD, FHD, 1600 × 900, HD, the original size or your own sizes, always with a constant frame rate
+- Encoding on the CPU or on NVIDIA, AMD and Intel graphics
+- Audio unchanged or as normalized AAC; audio only as MP3, AAC or Opus
+- Images as PNG with the same size rules, including transparency
+- Optional denoising, superscaling and sharpening for each preset. Superscaling needs a graphics card with DirectX 12.
+- Command line: `phr-fast-convert --preset 1 "C:\Videos\Interview.mov"`
 
-Die Lizenzen aller Bestandteile liegen im ZIP im Ordner `lizenzen`.
+Everything is described in the [README](https://github.com/chmee-phreekz/phr-fast-convert#readme). The licenses of all components are in the folder `licenses` inside the ZIP.

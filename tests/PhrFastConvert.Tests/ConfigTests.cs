@@ -55,23 +55,23 @@ public sealed class ConfigTests : IDisposable
         // HD gibt es hier nicht mehr. Das Preset bleibt erhalten und sagt, was fehlt.
         Assert.True(presets[2].SizeIsMissing);
         Assert.Equal("HD big", presets[2].DisplayName);
-        Assert.Contains("fehlt", presets[2].Summary[0]);
+        Assert.Contains("missing", presets[2].Summary[0]);
     }
 
     [Theory]
-    [InlineData("{ kaputt", "Zeile 1")]
-    [InlineData("{\n\"sizes\": [\n{ \"name\": \"A\", \"widht\": 1920 }]}", "Zeile 3")]
+    [InlineData("{ kaputt", "line 1")]
+    [InlineData("{\n\"sizes\": [\n{ \"name\": \"A\", \"widht\": 1920 }]}", "line 3")]
     [InlineData("", "config.json")]
     [InlineData("null", "sizes")]
     [InlineData("{ \"sizes\": [] }", "sizes")]
-    [InlineData("{ \"sizes\": [ null ] }", "Namen")]
-    [InlineData("{ \"sizes\": [ { \"name\": \"A\", \"width\": 1921, \"height\": 1080, \"big\": 3, \"normal\": 2, \"small\": 1 } ] }", "„A“")]
-    [InlineData("{ \"sizes\": [ { \"name\": \"A\", \"width\": 1920, \"height\": 1080, \"big\": 0, \"normal\": 2, \"small\": 1 } ] }", "Bitraten")]
-    [InlineData("{ \"sizes\": [ { \"name\": \"Original\", \"width\": 1920, \"height\": 1080, \"big\": 3, \"normal\": 2, \"small\": 1 } ] }", "gibt es schon")]
+    [InlineData("{ \"sizes\": [ null ] }", "no name")]
+    [InlineData("{ \"sizes\": [ { \"name\": \"A\", \"width\": 1921, \"height\": 1080, \"big\": 3, \"normal\": 2, \"small\": 1 } ] }", "“A”")]
+    [InlineData("{ \"sizes\": [ { \"name\": \"A\", \"width\": 1920, \"height\": 1080, \"big\": 0, \"normal\": 2, \"small\": 1 } ] }", "bitrates")]
+    [InlineData("{ \"sizes\": [ { \"name\": \"Original\", \"width\": 1920, \"height\": 1080, \"big\": 3, \"normal\": 2, \"small\": 1 } ] }", "already taken")]
     public void A_broken_file_gives_the_standard_values_and_a_hint(string text, string hint)
     {
         var config = Load(text);
-        Assert.Contains("config.json konnte nicht gelesen werden", config.Error);
+        Assert.Contains("config.json could not be read", config.Error);
         Assert.Contains(hint, config.Error);
         Assert.Equal(SizeConfig.Standard.Sizes, config.Sizes);
     }
@@ -89,7 +89,7 @@ public sealed class ConfigTests : IDisposable
         var clip = Path.Combine(_folder, "clip.mp4");
         using (var p = System.Diagnostics.Process.Start("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=64x36:d=1", clip])) p.WaitForExit();
         Assert.Equal(CommandLine.Failed, await line.RunAsync(["-p", "1", clip]));
-        Assert.Contains("„FHD“ steht nicht in config.json", messages.ToString());
+        Assert.Contains("“FHD” is not in config.json", messages.ToString());
     }
 
     [Fact]
@@ -99,10 +99,10 @@ public sealed class ConfigTests : IDisposable
         var estimate = new TimeEstimate();
         estimate.Report(0, S(5));
         estimate.Report(0.1, S(20));            // 20 Sekunden Vorbereitung zählen nicht zum Tempo
-        Assert.Equal("10 %", estimate.Describe(0.1, S(20)));
+        Assert.Equal("10%", estimate.Describe(0.1, S(20)));
         estimate.Report(0.2, S(30));            // 10 % in 10 Sekunden
         Assert.Equal(110, estimate.Total!.Value.TotalSeconds, 3);
-        Assert.Equal("20 % · insgesamt 1:50 · Rest 1:20", estimate.Describe(0.2, S(30)));
+        Assert.Equal("20% · total 1:50 · left 1:20", estimate.Describe(0.2, S(30)));
         Assert.Equal(TimeSpan.Zero, estimate.Remaining(S(500)));
         Assert.Equal("1:01:05", TimeEstimate.Text(S(3665)));
     }

@@ -47,7 +47,7 @@ public class RuleTests
     {
         var preset = new Preset(Targets.Original, Quality.Small, AudioMode.Aac, Superscale: true);
         Assert.Equal("Original small", preset.DisplayName);
-        Assert.Equal(["Größe und fps original", "5–20 Mbit/s AAC"], preset.Summary);
+        Assert.Equal(["Original size and fps", "5–20 Mbit/s AAC"], preset.Summary);
         Assert.Equal("Original@25p", (preset with { FrameRate = FrameRate.Fps25 }).Summary[0]);
         Assert.Equal("5–20 Mbit/s", preset.MbitsText);
     }
@@ -83,9 +83,9 @@ public class RuleTests
     public void Button_shows_real_values_while_a_file_is_running()
     {
         var file = new MediaInfo(1, new(0, 1920, 1080, 1, false, false, "", "", FrameRate: "30000/1001"), []);
-        Assert.Equal(["1280x720@29,97p", "5 Mbit/s AAC"], new Preset(Targets.Hd, Quality.Small, AudioMode.Aac).SummaryFor(file));
+        Assert.Equal(["1280x720@29.97p", "5 Mbit/s AAC"], new Preset(Targets.Hd, Quality.Small, AudioMode.Aac).SummaryFor(file));
         Assert.Equal(["1280x720@24p", "5 Mbit/s AAC"], new Preset(Targets.Hd, Quality.Small, AudioMode.Aac, FrameRate: FrameRate.Fps24).SummaryFor(file));
-        Assert.Equal(["1920x1080@29,97p", "8 Mbit/s AAC"], new Preset(Targets.Original, Quality.Small, AudioMode.Aac).SummaryFor(file));
+        Assert.Equal(["1920x1080@29.97p", "8 Mbit/s AAC"], new Preset(Targets.Original, Quality.Small, AudioMode.Aac).SummaryFor(file));
         Assert.Equal("1280x720@orig", new Preset(Targets.Hd, Quality.Small, AudioMode.Aac).SummaryFor(file with { IsImage = true })[0]);
     }
 
@@ -103,8 +103,8 @@ public class RuleTests
     {
         var preset = new Preset(Targets.Fhd, Quality.Small, AudioMode.Aac, FrameRate: FrameRate.Fps25);
         Assert.Equal(["1920x1080@25p", "8 Mbit/s AAC"], preset.Summary);
-        Assert.Equal(["1280x720@orig", "10 Mbit/s Passthrough", "Denoise stark, Superscale"],
-            new Preset(Targets.Hd, Quality.Big, AudioMode.Passthrough, "", Denoise.Strong, true).Summary);
+        Assert.Equal(["1280x720@orig", "10 Mbit/s Passthrough", "GPU, Denoise strong, Superscale, Sharpen light"],
+            new Preset(Targets.Hd, Quality.Big, AudioMode.Passthrough, "", Denoise.Strong, true, Sharpen: Sharpen.Light, Encoder: VideoEncoder.Gpu).Summary);
     }
 
     [Theory]
@@ -125,7 +125,7 @@ public class RuleTests
     public void Source_is_summarised_for_the_progress_area()
     {
         var video = new VideoStream(0, 1920, 1080, 1, true, false, "", "", FrameRate: "30000/1001") { Codec = "h264" };
-        Assert.Equal(new("1080x1920", "29,97", "H.264", "2× PCM, AAC"),
+        Assert.Equal(new("1080x1920", "29.97", "H.264", "2× PCM, AAC"),
             SourceSummary.Of(new(1, video, [new(1, "pcm_s16le", 48000), new(2, "pcm_s24le", 48000), new(3, "aac", 48000)])));
         Assert.Equal(SourceSummary.Unknown with { AudioCodec = "MP3" }, SourceSummary.Of(new(1, null, [new(0, "mp3", 44100)])));
     }

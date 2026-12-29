@@ -47,9 +47,9 @@ public sealed class SlotViewModel(int number, Preset preset) : Observable
     public bool IsBusy { get => _isBusy; set { if (_isBusy != value) { _isBusy = value; Changed(nameof(IsBusy)); } } }
     /// <summary>Die Datei, die gerade läuft. Sie ersetzt „orig“ auf dem Knopf durch echte Werte.</summary>
     public MediaInfo? Source { set { _source = value; Changed(nameof(Summary)); } }
-    /// <summary>Mit geschützten Leerzeichen, damit eine Zeile nur nach dem Komma umbricht und nicht vor „leicht“.</summary>
+    /// <summary>Mit geschützten Leerzeichen, damit eine Zeile nur nach dem Komma umbricht und nicht vor „light“.</summary>
     public IReadOnlyList<string> Summary => _preset.SummaryFor(_source)
-        .Select(line => line.Replace("Denoise ", "Denoise\u00A0").Replace("Schärfen ", "Schärfen\u00A0")).ToArray();
+        .Select(line => line.Replace("Denoise ", "Denoise\u00A0").Replace("Sharpen ", "Sharpen\u00A0")).ToArray();
     public string TextColor => HexColor.TextOn(Preset.Color);
     /// <summary>Etwas heller als das Preset, damit auch dunkle Farben sichtbar leuchten.</summary>
     public string GlowColor => HexColor.Lighten(Preset.Color, 0.3);
@@ -62,7 +62,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     private string _hexText = "", _label = "", _error = "";
 
     public Preset Draft => _draft;
-    public string Heading => $"Name von {_label}";
+    public string Heading => $"Name of {_label}";
     public string Error { get => _error; set { _error = value; Changed(); } }
     public bool HasError => _error.Length > 0;
 
@@ -77,19 +77,20 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
 
     public IReadOnlyList<Option> TargetList { get; } =
     [
-        new(Targets.Original, "Wie Original"),
+        new(Targets.Original, "Original"),
         .. config.Sizes.Select(s => new Option(s.Name, $"{s.Name}  {s.Width} × {s.Height}")),
-        new(Targets.AudioOnly, "Nur Audio"),
+        new(Targets.AudioOnly, "Audio only"),
     ];
 
     public IReadOnlyList<Option> Rates { get; } = Enum.GetValues<FrameRate>().Select(r => new Option(r, FrameRates.Name(r))).ToArray();
     public IReadOnlyList<Option> Qualities { get; } = Enum.GetValues<Quality>().Select(q => new Option(q, q.ToString())).ToArray();
-    public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalisiert"), new(AudioMode.Passthrough, "Passthrough")];
+    public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalized"), new(AudioMode.Passthrough, "Passthrough")];
     public IReadOnlyList<Option> AudioFormats { get; } = Enum.GetValues<AudioFormat>().Select(f => new Option(f, Preset.Describe(f))).ToArray();
-    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Aus"), new(Denoise.Light, "Leicht"), new(Denoise.Strong, "Stark")];
-    public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Aus"), new(true, "An")];
+    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Light, "Light"), new(Denoise.Strong, "Strong")];
+    public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Off"), new(true, "On")];
 
-    public IReadOnlyList<Option> SharpenLevels { get; } = [new(Sharpen.Off, "Aus"), new(Sharpen.Light, "Leicht"), new(Sharpen.Medium, "Mittel")];
+    public IReadOnlyList<Option> SharpenLevels { get; } = [new(Sharpen.Off, "Off"), new(Sharpen.Light, "Light"), new(Sharpen.Medium, "Medium")];
+    public IReadOnlyList<Option> Encoders { get; } = [new(VideoEncoder.Cpu, "CPU"), new(VideoEncoder.Gpu, "GPU")];
 
     public string Name { get => _draft.Name; set => Set(_draft with { Name = value }); }
     public bool HasNoName => _draft.Name.Length == 0;
@@ -102,6 +103,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public Denoise Denoise { get => _draft.Denoise; set => Set(_draft with { Denoise = value }); }
     public bool Superscale { get => _draft.Superscale; set => Set(_draft with { Superscale = value }); }
 
+    public VideoEncoder Encoder { get => _draft.Encoder; set => Set(_draft with { Encoder = value }); }
     public Sharpen Sharpen { get => _draft.Sharpen; set => Set(_draft with { Sharpen = value }); }
 
     public bool IsVideo => !_draft.IsAudioOnly;
@@ -110,11 +112,11 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public bool CanSuperscale => _draft.FixedSize is not null;
 
     public string TargetInfo => _draft.IsAudioOnly
-        ? $"Ton als {Preset.Describe(_draft.AudioFormat)}, Stereo, normalisiert auf −3 dBFS."
+        ? $"{Preset.Describe(_draft.AudioFormat)}, stereo, normalized to −3 dBFS."
         : (_draft.FixedSize is { } v
-              ? $"Breiter als {v.Width} × {v.Height}: Die Breite ist fest. Schmaler: Die Höhe ist fest."
-              : "Die Auflösung bleibt, die Bitrate richtet sich nach ihr. Superscaling hat hier keine Wirkung.")
-          + " Pixel immer 1:1. Bilder werden PNG, ohne Denoising.";
+              ? $"Wider than {v.Width} × {v.Height}: the width is fixed. Narrower: the height is fixed."
+              : "The resolution stays, the bitrate follows it. Superscaling has no effect here.")
+          + " Pixels are always square. Images become PNG, without denoising.";
 
     public bool HexIsValid => HexColor.TryNormalize(_hexText, out _);
 
@@ -187,7 +189,7 @@ public sealed class StageBar(string letter, string name, string color) : Observa
     public const double MaxHeight = 36;
     private double? _share;
     public string Letter => letter;
-    public string Name => name;
+    public string Name { get => name; set { name = value; Changed(nameof(Name)); } }
     public string Color => color;
     public string Text => _share is { } s ? $"{s:0%}" : "–";
     public double Height => MaxHeight * (_share ?? 0);
@@ -234,12 +236,14 @@ public sealed class MainViewModel : Observable
     public bool IsRunning => _cancel is not null;
     public bool ShowSettings => Open is not null;
     public bool ShowProgress => Open is null && Jobs.Count > 0;
+    private const string EncodeName = "Encode: writing the new file";
+
     /// <summary>Wofür die Rechenzeit pro Bild gerade draufgeht.</summary>
     public IReadOnlyList<StageBar> Stages { get; } =
     [
-        new("D", "Decode: Original lesen", "#C99A66"),
-        new("C", "Calculate: Denoise, Superscaling, Skalieren, Schärfen", "#B96A66"),
-        new("E", "Encode: Zieldatei schreiben", "#7FA67A"),
+        new("D", "Decode: reading the original", "#C99A66"),
+        new("C", "Calculate: denoising, superscaling, scaling, sharpening", "#B96A66"),
+        new("E", EncodeName, "#7FA67A"),
     ];
 
     private void ShowShares(StageShares? shares)
@@ -249,7 +253,18 @@ public sealed class MainViewModel : Observable
         Stages[2].Show(shares?.Encode);
     }
 
-    public string StopLabel => IsRunning ? "Abbrechen" : "Schließen";
+    private void ShowEncoder(string name)
+    {
+        Stages[2].Name = name.Length > 0 ? $"{EncodeName}, {name}" : EncodeName;
+        Notice = name == Converter.CpuFallback ? "No suitable GPU encoder found, using the CPU." : "";
+        Changed(nameof(Notice), nameof(HasNotice));
+    }
+
+    /// <summary>Hinweis unter dem Fortschritt.</summary>
+    public string Notice { get; private set; } = "";
+    public bool HasNotice => IsRunning && Notice.Length > 0;
+
+    public string StopLabel => IsRunning ? "Cancel" : "Close";
 
     /// <summary>Die Datei, die gerade läuft, sonst null.</summary>
     private JobViewModel? Current => IsRunning ? Jobs.FirstOrDefault(j => j.State == JobState.Running) : null;
@@ -262,14 +277,14 @@ public sealed class MainViewModel : Observable
         get
         {
             if (Current is { } job) return job.FileName;
-            if (Failures.Count > 0) return Jobs.Count == 1 ? "Datei fehlgeschlagen" : $"{Failures.Count} von {Jobs.Count} Dateien fehlgeschlagen";
-            return Jobs.Count == 1 ? Jobs[0].FileName : $"{Jobs.Count} Dateien fertig";
+            if (Failures.Count > 0) return Jobs.Count == 1 ? "File failed" : $"{Failures.Count} of {Jobs.Count} files failed";
+            return Jobs.Count == 1 ? Jobs[0].FileName : $"{Jobs.Count} files done";
         }
     }
     public SourceSummary Original => Shown?.Original ?? SourceSummary.Unknown;
     public string Times => Current?.Times ?? TimeEstimate.Text(_total.Elapsed);
     public double Progress => Current?.Progress ?? 1;
-    public string Percent => Current is { Progress: <= 0 } ? "Wird vorbereitet" : IsRunning ? $"{(int)(Progress * 100)} %" : "Fertig";
+    public string Percent => Current is { Progress: <= 0 } ? "Preparing" : IsRunning ? $"{(int)(Progress * 100)}%" : "Done";
 
     /// <summary>Fehlgeschlagene Dateien mit Grund, sie stehen unter dem Balken.</summary>
     public IReadOnlyList<string> Failures => Jobs.Where(j => j.State == JobState.Failed).Select(j => j.Failure).ToArray();
@@ -300,7 +315,7 @@ public sealed class MainViewModel : Observable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Editor.Error = "Preset nicht gespeichert: " + e.Message;
+            Editor.Error = "Preset not saved: " + e.Message;
             return;
         }
         slot.Preset = Editor.Draft;
@@ -348,13 +363,15 @@ public sealed class MainViewModel : Observable
                 job.Start();
                 _meter = new();
                 ShowShares(null);
+                ShowEncoder("");
                 foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (slot.Number == job.Slot, null);
                 Changed();
                 try
                 {
-                    if (_converter is null) throw new ConversionException("FFmpeg fehlt. ffmpeg.exe und ffprobe.exe gehören in den Ordner „ffmpeg“ neben der App.");
+                    if (_converter is null) throw new ConversionException("FFmpeg is missing. ffmpeg.exe and ffprobe.exe belong in the folder “ffmpeg” next to the app.");
                     job.Finish(await _converter.ConvertAsync(job.Source, job.Slot, job.Preset, new Progress<double>(job.Report), cancel.Token, _meter,
-                        info => _ui.InvokeAsync(() => { job.Describe(info); if (job.State == JobState.Running) Slots[job.Slot - 1].Source = info; })));
+                        info => _ui.InvokeAsync(() => { job.Describe(info); if (job.State == JobState.Running) Slots[job.Slot - 1].Source = info; }),
+                        name => _ui.InvokeAsync(() => ShowEncoder(name))));
                 }
                 catch (Exception e) when (e is ConversionException or IOException or UnauthorizedAccessException or Win32Exception)
                 {
