@@ -42,7 +42,7 @@ The new file is saved next to the original, for example `Interview_P1_2026122821
 | **Encoder** | CPU or GPU (NVIDIA NVENC, AMD AMF or Intel Quick Sync) |
 | **Color** | Color of the tile, from the picker or as a hex value |
 | **Audio** | AAC normalized or Passthrough. For Audio only: MP3 192, AAC 192 or Opus 160 kbit/s |
-| **Denoising** | Off, Light or Strong |
+| **Denoising** | Off, Fast, Light or Strong |
 | **Superscale** | Off or On |
 | **Sharpening** | Off, Light or Medium |
 
@@ -216,7 +216,8 @@ These are rough guide values, measured with a few short clips. They depend heavi
 **Denoising, superscaling, sharpening**
 
 - All three are off by default and can be combined freely.
-- Denoising uses the FFmpeg filter nlmeans, on the graphics card through Vulkan, otherwise much slower on the CPU.
+- Denoising **Light** and **Strong** use the FFmpeg filter nlmeans, on the graphics card through Vulkan, otherwise much slower on the CPU.
+- Denoising **Fast** uses the FFmpeg filter hqdn3d on the CPU. It takes little time and suits light noise. Against heavy noise it does very little, use Strong there.
 - Superscaling enlarges smaller videos and images with the neural network Real-ESRGAN. It needs a graphics card with DirectX 12.
 - Sharpening uses the FFmpeg filter cas, which sharpens edges without bright or dark fringes.
 
