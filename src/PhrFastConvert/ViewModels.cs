@@ -32,7 +32,7 @@ public sealed class Option(object value, string label) : Observable
 /// <summary>Ein Quadrat. Es zeigt immer das gespeicherte Preset, und genau damit wird auch konvertiert.</summary>
 public sealed class SlotViewModel(int number, Preset preset) : Observable
 {
-    private bool _isOpen, _isDropTarget;
+    private bool _isOpen, _isDropTarget, _isBusy;
     private Preset _preset = preset;
 
     public int Number => number;
@@ -42,7 +42,11 @@ public sealed class SlotViewModel(int number, Preset preset) : Observable
     public bool IsOpen { get => _isOpen; set { _isOpen = value; Changed(); } }
     public bool IsDropTarget { get => _isDropTarget; set { if (_isDropTarget != value) { _isDropTarget = value; Changed(); } } }
     public bool IsHighlighted => _isOpen || _isDropTarget;
+    /// <summary>Mit diesem Preset wird gerade konvertiert.</summary>
+    public bool IsBusy { get => _isBusy; set { if (_isBusy != value) { _isBusy = value; Changed(nameof(IsBusy)); } } }
     public string TextColor => HexColor.TextOn(Preset.Color);
+    /// <summary>Etwas heller als das Preset, damit auch dunkle Farben sichtbar leuchten.</summary>
+    public string GlowColor => HexColor.Lighten(Preset.Color, 0.3);
 }
 
 /// <summary>Die Einstellungen des geöffneten Quadrats. Sie gelten erst nach dem Speichern.</summary>
@@ -287,6 +291,7 @@ public sealed class MainViewModel : Observable
             while (Jobs.FirstOrDefault(j => j.State == JobState.Waiting) is { } job)
             {
                 job.Start();
+                foreach (var slot in Slots) slot.IsBusy = slot.Number == job.Slot;
                 Changed();
                 try
                 {
@@ -300,7 +305,7 @@ public sealed class MainViewModel : Observable
             }
         }
         catch (OperationCanceledException) { }
-        finally { _cancel = null; _clock.Stop(); _total.Stop(); }
+        finally { _cancel = null; _clock.Stop(); _total.Stop(); foreach (var slot in Slots) slot.IsBusy = false; }
 
         Changed();
         if (!cancel.IsCancellationRequested && Jobs.All(j => j.State == JobState.Done)) _ = HideLaterAsync(Jobs.ToArray());

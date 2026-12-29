@@ -55,7 +55,17 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
+                            <!-- Leuchtet, während mit diesem Preset konvertiert wird. -->
+                            <Border x:Name="Halo" Background="{Binding GlowColor}" CornerRadius="28" Opacity="0">
+                                <Border.Effect><BlurEffect Radius="26" /></Border.Effect>
+                            </Border>
                             <Border Background="{TemplateBinding Background}" CornerRadius="28" />
+                            <!-- Dunkler Verlauf zu den Kanten: ein unscharfer Rahmen, der auf die Form des Knopfs beschnitten ist. -->
+                            <Grid SizeChanged="Shade_SizeChanged" IsHitTestVisible="False">
+                                <Border Margin="-24" BorderThickness="27" BorderBrush="Black" CornerRadius="52" Opacity="0.28">
+                                    <Border.Effect><BlurEffect Radius="24" /></Border.Effect>
+                                </Border>
+                            </Grid>
                             <Border x:Name="Glow" Background="White" Opacity="0" CornerRadius="28" />
                             <Border x:Name="Ring" BorderBrush="White" BorderThickness="0" CornerRadius="28" />
                             <ContentPresenter Margin="4" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -64,6 +74,9 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Glow" Property="Opacity" Value="0.08" />
                             </Trigger>
+                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                <Setter TargetName="Halo" Property="Opacity" Value="0.6" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                                 <Setter TargetName="Ring" Property="BorderThickness" Value="4" />
                             </DataTrigger>
