@@ -1,8 +1,13 @@
 <Project>
   <PropertyGroup>
     <!-- Eine neue Nummer hier führt nach dem Merge in main zu einem neuen Release. -->
-    <Version>0.54.0</Version>
-    <InformationalVersion>0.54</InformationalVersion>
+    <Version>0.55.0</Version>
+    <InformationalVersion>0.55</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Steht in den Dateieigenschaften der EXE. -->
+    <Authors>chmee-phreekz</Authors>
+    <Company>chmee-phreekz</Company>
+    <Copyright>© 2026 chmee-phreekz</Copyright>
+    <Product>phr-fast-convert</Product>
   </PropertyGroup>
 </Project>
