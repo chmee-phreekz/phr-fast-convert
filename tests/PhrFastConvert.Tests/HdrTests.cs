@@ -74,7 +74,7 @@ public sealed class HdrTests : IDisposable
     [InlineData("smpte2084", false, Denoise.Off)]
     [InlineData("smpte2084", true, Denoise.Off)]
     [InlineData("arib-std-b67", false, Denoise.Light)]
-    [InlineData("arib-std-b67", true, Denoise.Off)]
+    [InlineData("arib-std-b67", true, Denoise.Fast)]
     public async Task Ten_bit_keeps_hdr_and_its_metadata(string transfer, bool superscale, Denoise denoise)
     {
         var source = MakeHdr(transfer);

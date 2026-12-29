@@ -232,6 +232,7 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
     private async Task<DenoiseFilter?> DenoiseFilterAsync(Preset preset, VideoStream video, CancellationToken cancel)
     {
         if (preset.Denoise == Denoise.Off) return null;
+        if (preset.Denoise == Denoise.Fast) return DenoiseFilter.For(Denoise.Fast, video, useGpu: false);
         _denoiseOnGpu ??= await DenoiseFilter.GpuWorksAsync(ffmpeg, cancel);
         return DenoiseFilter.For(preset.Denoise, video, _denoiseOnGpu.Value);
     }

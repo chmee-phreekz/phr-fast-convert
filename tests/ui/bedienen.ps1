@@ -141,6 +141,7 @@ try {
     Choose 'Resolution' 'UHD  3840 × 2160'
     Choose 'fps' '50'
     Choose 'Bitrate' 'Big  40 Mbit/s'
+    Choose 'Denoising' 'Fast'
     Choose 'Denoising' 'Light'
     Choose 'Superscale' 'On'
     Choose 'Superscale' 'Off'

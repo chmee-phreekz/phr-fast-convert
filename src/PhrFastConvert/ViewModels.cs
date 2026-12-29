@@ -86,7 +86,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public IReadOnlyList<Option> Qualities { get; } = Enum.GetValues<Quality>().Select(q => new Option(q, q.ToString())).ToArray();
     public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalized"), new(AudioMode.Passthrough, "Passthrough")];
     public IReadOnlyList<Option> AudioFormats { get; } = Enum.GetValues<AudioFormat>().Select(f => new Option(f, Preset.Describe(f))).ToArray();
-    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Light, "Light"), new(Denoise.Strong, "Strong")];
+    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Fast, "Fast"), new(Denoise.Light, "Light"), new(Denoise.Strong, "Strong")];
     public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Off"), new(true, "On")];
 
     public IReadOnlyList<Option> SharpenLevels { get; } = [new(Sharpen.Off, "Off"), new(Sharpen.Light, "Light"), new(Sharpen.Medium, "Medium")];

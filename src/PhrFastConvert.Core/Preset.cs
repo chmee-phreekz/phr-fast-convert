@@ -11,7 +11,7 @@ public enum VideoEncoder { Cpu, Gpu }
 /// <summary>Videoformat. Nur mit 10 Bit bleibt HDR erhalten.</summary>
 public enum VideoCodec { X264, X265, X265TenBit }
 public enum Sharpen { Off, Light, Medium }
-public enum Denoise { Off, Light, Strong }
+public enum Denoise { Off, Fast, Light, Strong }
 
 /// <summary>Ziel eines Presets: eines der beiden besonderen Ziele oder der Name einer Größe aus <see cref="SizeConfig"/>.</summary>
 public static class Targets
@@ -110,7 +110,7 @@ public sealed record Preset(
         var extras = new[]
         {
             $"{(Encoder == VideoEncoder.Gpu ? "GPU " : "")}{(Codec != VideoCodec.X264 ? Describe(Codec) : "")}".Trim(),
-            Denoise switch { Denoise.Light => "Denoise light", Denoise.Strong => "Denoise strong", _ => "" },
+            Denoise switch { Denoise.Fast => "Denoise fast", Denoise.Light => "Denoise light", Denoise.Strong => "Denoise strong", _ => "" },
             Superscale && FixedSize is not null ? "Superscale" : "",
             Sharpen switch { Sharpen.Light => "Sharpen light", Sharpen.Medium => "Sharpen medium", _ => "" },
         }.Where(e => e.Length > 0).ToArray();

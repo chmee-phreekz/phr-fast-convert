@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace PhrFastConvert.Core;
 
-/// <summary>Entrauschen mit nlmeans. Der Filter steht immer ganz vorn und sieht das unveränderte Original.</summary>
+/// <summary>Entrauschen mit nlmeans oder, bei „Fast“, mit hqdn3d. Der Filter steht immer ganz vorn und sieht das unveränderte Original.</summary>
 /// <param name="GlobalArguments">Gehören vor das erste -i.</param>
 public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string Filter)
 {
@@ -12,6 +12,9 @@ public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string
     public static DenoiseFilter? For(Denoise level, VideoStream video, bool useGpu)
     {
         if (level == Denoise.Off) return null;
+        // hqdn3d vergleicht auch mit dem Bild davor. Bei Halbbildern kommen deshalb die geraden und die ungeraden Zeilen in je eine Bildhälfte.
+        if (level == Denoise.Fast)
+            return new([], video.Interlaced ? "il=l=d:c=d,hqdn3d=4,il=l=i:c=i" : "hqdn3d=4");
         var options = $"s={(level == Denoise.Light ? 4 : 8)}:p=7:r=11";
         var filter = useGpu
             ? $"bench=start,format={GpuFormats},hwupload,nlmeans_vulkan={options},hwdownload,format={GpuFormats},bench=stop"

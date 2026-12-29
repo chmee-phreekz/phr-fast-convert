@@ -48,11 +48,12 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     private static string Filter(IReadOnlyList<string> args) => args[args.ToList().IndexOf("-vf") + 1];
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Denoising_comes_before_every_other_step(bool gpu)
+    [InlineData(Denoise.Strong, true)]
+    [InlineData(Denoise.Strong, false)]
+    [InlineData(Denoise.Fast, true)]
+    public void Denoising_comes_before_every_other_step(Denoise level, bool gpu)
     {
-        var denoise = DenoiseFilter.For(Denoise.Strong, Interlaced, gpu);
+        var denoise = DenoiseFilter.For(level, Interlaced, gpu);
         var direct = Filter(FfmpegArguments.Convert("a", "b", Enhanced, Info, new Dictionary<int, double>(), denoise));
         var decode = Filter(FfmpegArguments.DecodeRaw("a", Enhanced, Interlaced, denoise, "50/1"));
         Assert.StartsWith(denoise!.Filter + ",bwdif,fps=", direct);
@@ -175,10 +176,11 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         Run("-i", reference, "-vf", "noise=alls=10:allf=t", "-crf", "5", noisy);
         var plain = new Preset(Targets.Hd, Quality.Big, AudioMode.Passthrough);
         var off = Psnr(await _converter.ConvertAsync(noisy, 1, plain), reference);
+        var fast = Psnr(await _converter.ConvertAsync(noisy, 4, plain with { Denoise = Denoise.Fast }), reference);
         var light = Psnr(await _converter.ConvertAsync(noisy, 2, plain with { Denoise = Denoise.Light }), reference);
         var strong = Psnr(await _converter.ConvertAsync(noisy, 3, plain with { Denoise = Denoise.Strong }), reference);
-        log.WriteLine($"aus {off}, leicht {light}, stark {strong}");
-        Assert.True(light > off + 1 && strong > light, "Entrauschen verbessert das Bild nicht");
+        log.WriteLine($"aus {off}, schnell {fast}, leicht {light}, stark {strong}");
+        Assert.True(fast > off + 0.5 && light > off + 1 && strong > light, "Entrauschen verbessert das Bild nicht");
     }
 
     private static double Psnr(string a, string b) => double.Parse(

@@ -151,7 +151,7 @@
                         <ComboBox ItemsSource="{Binding AudioFormats}" SelectedValue="{Binding AudioFormat}" AutomationProperties.Name="Audio"
                                   Visibility="{Binding IsAudioOnly, Converter={StaticResource Show}}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="4" ToolTip="Removes noise from the original before any other step">
+                    <StackPanel Grid.Column="4" ToolTip="Removes noise from the original before any other step. Fast: little effort, for light noise. Light and Strong clean better but take much longer.">
                         <TextBlock Style="{StaticResource Heading}" Text="Denoising" />
                         <ComboBox ItemsSource="{Binding DenoiseLevels}" SelectedValue="{Binding Denoise}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Denoising" />
                     </StackPanel>
