@@ -148,28 +148,34 @@
             </StackPanel>
         </Border>
 
-        <Border Background="{StaticResource Panel}" Padding="24" Visibility="{Binding ShowProgress, Converter={StaticResource Show}}">
+        <Border Background="{StaticResource Panel}" Padding="24,16,24,20" Visibility="{Binding ShowProgress, Converter={StaticResource Show}}">
             <StackPanel>
-                <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" Focusable="False">
-                    <ItemsControl ItemsSource="{Binding Jobs}" Focusable="False">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="{Binding StopLabel}" Click="Stop_Click" Margin="20,0,0,0" MinWidth="116"
+                            HorizontalContentAlignment="Center" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center">
+                        <!-- Linksbündig ist die mittlere Spalte nur so breit wie der Name und wird bei Platzmangel schmaler. -->
+                        <Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Position}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Detail}" />
+                        </Grid>
+                        <ProgressBar Height="6" Maximum="1" Value="{Binding Progress, Mode=OneWay}" BorderThickness="0"
+                                     Background="{StaticResource Field}" Foreground="{StaticResource Accent}" />
+                    </StackPanel>
+                </DockPanel>
+                <ScrollViewer MaxHeight="200" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding HasFailures, Converter={StaticResource Show}}">
+                    <ItemsControl ItemsSource="{Binding Failures}" Focusable="False">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="0,0,0,16">
-                                    <DockPanel Margin="0,0,0,6">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Margin="20,0,0,0" MaxWidth="560" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Source}" />
-                                    </DockPanel>
-                                    <ProgressBar Height="6" Maximum="1" Value="{Binding Progress, Mode=OneWay}" BorderThickness="0"
-                                                 Background="{StaticResource Field}" Foreground="{StaticResource Accent}" />
-                                </StackPanel>
-                            </DataTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" Foreground="#FF8A80" TextWrapping="Wrap" Margin="0,0,0,4" /></DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="{Binding StopLabel}" Click="Stop_Click" />
-                    <TextBlock Text="{Binding Summary}" Foreground="{StaticResource SoftText}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                </DockPanel>
             </StackPanel>
         </Border>
     </StackPanel>

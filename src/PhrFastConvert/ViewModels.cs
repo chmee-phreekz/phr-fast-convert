@@ -149,13 +149,9 @@ public sealed class JobViewModel(string source, int slot, Preset preset) : Obser
     private readonly Stopwatch _time = new();
     private readonly TimeEstimate _estimate = new();
 
-    public string Status => State switch
-    {
-        JobState.Waiting => "Wartet",
-        JobState.Running => Progress > 0 ? _estimate.Describe(Progress, _time.Elapsed) : "Wird vorbereitet",
-        JobState.Done => $"Fertig in {TimeEstimate.Text(_time.Elapsed)}",
-        _ => _error,
-    };
+    /// <summary>Prozent, Gesamtzeit und Restzeit.</summary>
+    public string Status => Progress > 0 ? _estimate.Describe(Progress, _time.Elapsed) : "Wird vorbereitet";
+    public string Failure => $"{Path.GetFileName(source)}: {_error}";
 
     public void Start() { State = JobState.Running; _time.Start(); Changed(); }
     /// <summary>Lässt die Restzeit auch zwischen zwei Fortschrittsmeldungen weiterlaufen.</summary>
@@ -173,6 +169,7 @@ public sealed class MainViewModel : Observable
     private readonly Converter? _converter;
     private CancellationTokenSource? _cancel;
     private Task _work = Task.CompletedTask;
+    private readonly Stopwatch _total = new();
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public MainViewModel(SizeConfig config, PresetStore store, Converter? converter)
@@ -197,15 +194,29 @@ public sealed class MainViewModel : Observable
     public bool ShowProgress => Open is null && Jobs.Count > 0;
     public string StopLabel => IsRunning ? "Abbrechen" : "Schließen";
 
-    public string Summary
+    /// <summary>Die Datei, die gerade läuft, sonst null.</summary>
+    private JobViewModel? Current => IsRunning ? Jobs.FirstOrDefault(j => j.State == JobState.Running) : null;
+
+    // Die Zeile über dem Balken: „Datei 2 von 5 · Interview.mov · 43 % · insgesamt 1:35 · Rest 0:54“.
+    // Drei Teile, damit nur der Dateiname gekürzt wird, wenn der Platz nicht reicht.
+    public string Position => Current is { } job ? $"Datei {Jobs.IndexOf(job) + 1} von {Jobs.Count} · " : "";
+    public string Title
     {
         get
         {
-            var failed = Jobs.Count(j => j.State == JobState.Failed);
-            if (IsRunning) return $"Datei {Math.Min(Jobs.Count, Jobs.Count(j => j.State is JobState.Done or JobState.Failed) + 1)} von {Jobs.Count}";
-            return failed == 0 ? "Alle Dateien liegen im Ordner der Originale." : $"{failed} von {Jobs.Count} Dateien fehlgeschlagen.";
+            if (Current is { } job) return job.FileName;
+            if (Failures.Count > 0) return Jobs.Count == 1 ? "Datei fehlgeschlagen" : $"{Failures.Count} von {Jobs.Count} Dateien fehlgeschlagen";
+            return Jobs.Count == 1 ? Jobs[0].FileName : $"{Jobs.Count} Dateien fertig";
         }
     }
+    public string Detail => " · " + (Current?.Status ?? $"Fertig in {TimeEstimate.Text(_total.Elapsed)}");
+    public double Progress => Current?.Progress ?? 1;
+
+    /// <summary>Fehlgeschlagene Dateien mit Grund, sie stehen unter dem Balken.</summary>
+    public IReadOnlyList<string> Failures => Jobs.Where(j => j.State == JobState.Failed).Select(j => j.Failure).ToArray();
+    public bool HasFailures => Failures.Count > 0;
+
+    private void Job_Changed(object? sender, PropertyChangedEventArgs e) => Changed(nameof(Detail), nameof(Progress));
 
     /// <summary>Öffnet oder schließt die Einstellungen. Nicht gespeicherte Änderungen verfallen.</summary>
     public void Toggle(SlotViewModel slot)
@@ -245,7 +256,12 @@ public sealed class MainViewModel : Observable
     public void Add(SlotViewModel slot, IEnumerable<string> files)
     {
         if (!IsRunning) Jobs.Clear();
-        foreach (var file in files) Jobs.Add(new(file, slot.Number, slot.Preset));
+        foreach (var file in files)
+        {
+            var job = new JobViewModel(file, slot.Number, slot.Preset);
+            job.PropertyChanged += Job_Changed;
+            Jobs.Add(job);
+        }
         CloseSettings();
         if (!IsRunning && Jobs.Count > 0) _work = RunAsync();
         Changed();
@@ -265,6 +281,7 @@ public sealed class MainViewModel : Observable
     {
         using var cancel = _cancel = new CancellationTokenSource();
         _clock.Start();
+        _total.Restart();
         try
         {
             while (Jobs.FirstOrDefault(j => j.State == JobState.Waiting) is { } job)
@@ -283,7 +300,7 @@ public sealed class MainViewModel : Observable
             }
         }
         catch (OperationCanceledException) { }
-        finally { _cancel = null; _clock.Stop(); }
+        finally { _cancel = null; _clock.Stop(); _total.Stop(); }
 
         Changed();
         if (!cancel.IsCancellationRequested && Jobs.All(j => j.State == JobState.Done)) _ = HideLaterAsync(Jobs.ToArray());
