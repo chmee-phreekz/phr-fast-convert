@@ -42,7 +42,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     }
 
     private static readonly VideoStream Interlaced = new(0, 720, 576, 1, false, true, "", "", TopFieldFirst: true);
-    private static readonly Preset Enhanced = new(Target.Hd, Quality.Small, AudioMode.Passthrough, Denoise: Denoise.Strong, Superscale: true);
+    private static readonly Preset Enhanced = new(Targets.Hd, Quality.Small, AudioMode.Passthrough, Denoise: Denoise.Strong, Superscale: true);
     private static readonly MediaInfo Info = new(1, Interlaced, []);
 
     private static string Filter(IReadOnlyList<string> args) => args[args.ToList().IndexOf("-vf") + 1];
@@ -125,7 +125,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         var reference = Make("sauber.mp4", "-f lavfi -i testsrc=s=1280x720:d=0.2:r=25 -vf gblur=8 -pix_fmt yuv420p -crf 5");
         var noisy = Path.Combine(_folder, "rauschen.mp4");
         Run("-i", reference, "-vf", "noise=alls=10:allf=t", "-crf", "5", noisy);
-        var plain = new Preset(Target.Hd, Quality.Big, AudioMode.Passthrough);
+        var plain = new Preset(Targets.Hd, Quality.Big, AudioMode.Passthrough);
         var off = Psnr(await _converter.ConvertAsync(noisy, 1, plain), reference);
         var light = Psnr(await _converter.ConvertAsync(noisy, 2, plain with { Denoise = Denoise.Light }), reference);
         var strong = Psnr(await _converter.ConvertAsync(noisy, 3, plain with { Denoise = Denoise.Strong }), reference);

@@ -70,6 +70,8 @@ public sealed partial class Converter(string ffmpeg, string ffprobe)
         string source, string original, int slot, Preset preset, IProgress<double>? progress, CancellationToken cancel)
     {
         var info = await ProbeAsync(source, cancel);
+        if (info.Video is not null && preset.SizeIsMissing)
+            throw new ConversionException($"Die Größe „{preset.Target}“ steht nicht in {SizeConfig.FileName}. Bitte im Preset eine andere wählen.");
         if (info is { IsImage: true, Video: not null })
             return await ConvertImageAsync(source, OutputFile.For(original, slot, ".png", DateTime.Now), preset, info.Video, cancel);
         var audioOnly = FfmpegArguments.IsAudioOnly(preset, info);

@@ -34,9 +34,10 @@ public static class Program
             e.Cancel = true;
             cancel.Cancel();
         };
+        var config = SizeConfig.Load(SizeConfig.DefaultPath);
         return new CommandLine(
-            new PresetStore(PresetStore.DefaultPath), Converter.Locate(AppContext.BaseDirectory),
-            Console.Out, Console.Error, showProgress: !Console.IsErrorRedirected).RunAsync(args, cancel.Token).GetAwaiter().GetResult();
+            new PresetStore(PresetStore.DefaultPath, config), Converter.Locate(AppContext.BaseDirectory),
+            Console.Out, Console.Error, showProgress: !Console.IsErrorRedirected, config.Error).RunAsync(args, cancel.Token).GetAwaiter().GetResult();
     }
 
     [DllImport("kernel32.dll")]

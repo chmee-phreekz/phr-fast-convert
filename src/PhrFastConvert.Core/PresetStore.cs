@@ -3,9 +3,11 @@ using System.Text.Json.Serialization;
 
 namespace PhrFastConvert.Core;
 
-/// <summary>Speichert die fünf Presets als JSON-Datei.</summary>
-public sealed class PresetStore(string path)
+/// <summary>Speichert die sechs Presets als JSON-Datei.</summary>
+public sealed class PresetStore(string path, SizeConfig? config = null)
 {
+    private readonly SizeConfig _config = config ?? SizeConfig.Standard;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
@@ -21,17 +23,20 @@ public sealed class PresetStore(string path)
         {
             var loaded = JsonSerializer.Deserialize<Preset?[]>(File.ReadAllText(path), Options) ?? [];
             return Preset.Defaults
-                .Select((standard, i) => loaded.ElementAtOrDefault(i) is { } p ? Repair(p) : standard)
+                .Select((standard, i) => loaded.ElementAtOrDefault(i) is { } p ? Repair(p) : standard with { Config = _config })
                 .ToArray();
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {
-            return Preset.Defaults;
+            return Preset.Defaults.Select(p => p with { Config = _config }).ToArray();
         }
     }
 
-    private static Preset Repair(Preset p) => p with
+    private Preset Repair(Preset p) => p with
     {
+        Config = _config,
+        // Bis v0.53 hieß die Größe 900p in der Datei „P900“.
+        Target = p.Target == "P900" ? Targets.P900 : _config.Find(p.Target ?? Targets.Fhd)?.Name ?? p.Target ?? Targets.Fhd,
         Name = p.Name ?? "",
         Color = HexColor.TryNormalize(p.Color, out var hex) ? hex : Preset.DefaultColor,
     };

@@ -7,29 +7,6 @@
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" UseLayoutRounding="True">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Show" />
-        <DataTemplate x:Key="ChoiceTemplate">
-            <Button Style="{StaticResource Choice}" Tag="{Binding IsSelected}" Click="Choice_Click" Margin="0,0,6,0" MinHeight="54"
-                    AutomationProperties.Name="{Binding SpokenName}">
-                <StackPanel>
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Detail}" FontSize="13">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </StackPanel>
-            </Button>
-        </DataTemplate>
-        <DataTemplate x:Key="CompactChoice">
-            <Button Style="{StaticResource Choice}" Tag="{Binding IsSelected}" Click="Choice_Click" Margin="0,0,6,0" MinHeight="44" Padding="4"
-                    HorizontalContentAlignment="Center" AutomationProperties.Name="{Binding SpokenName}">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
-            </Button>
-        </DataTemplate>
         <ItemsPanelTemplate x:Key="OneRow">
             <UniformGrid Rows="1" />
         </ItemsPanelTemplate>
@@ -37,6 +14,9 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel>
+        <Border Background="#5A3A12" Padding="24,10" Visibility="{Binding HasConfigError, Converter={StaticResource Show}}" ToolTip="{Binding ConfigPath}">
+            <TextBlock Text="{Binding ConfigError}" TextWrapping="Wrap" />
+        </Border>
         <ItemsControl ItemsSource="{Binding Slots}" Margin="16,24" ItemsPanel="{StaticResource OneRow}" Focusable="False">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
@@ -47,12 +27,12 @@
                             DragLeave="Preset_DragLeave" Drop="Preset_Drop" AutomationProperties.Name="{Binding Preset.DisplayName}">
                         <StackPanel>
                             <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding Preset.DisplayName}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding Preset.DisplayName}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"
                                        TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxHeight="68" Margin="0,0,0,4" />
                             <ItemsControl ItemsSource="{Binding Preset.Summary}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding}" FontSize="14" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -62,104 +42,109 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <Border Background="{StaticResource Panel}" Padding="24" Visibility="{Binding ShowSettings, Converter={StaticResource Show}}">
-            <StackPanel DataContext="{Binding Open}">
+        <!-- Zwei Zeilen. Name und Farbe sind gleich breit. -->
+        <Border Background="{StaticResource Panel}" Padding="24,16,24,20" Visibility="{Binding ShowSettings, Converter={StaticResource Show}}">
+            <StackPanel DataContext="{Binding Editor}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="232" />
-                        <ColumnDefinition />
+                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="4*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,24,0">
-                        <TextBlock Style="{StaticResource Heading}" Text="{Binding Label, StringFormat=Name von {0}}" />
-                        <Grid Height="54">
-                            <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="24" FontSize="17" Padding="10,0"
-                                     Background="{StaticResource Field}" Foreground="White" CaretBrush="White" BorderBrush="#8B9294"
-                                     VerticalContentAlignment="Center" AutomationProperties.Name="Name des Presets" />
-                            <TextBlock Text="{Binding Preset.AutoName}" FontSize="17" Foreground="#9AA1A3" Margin="13,0" VerticalAlignment="Center"
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Heading}" Text="{Binding Heading}" />
+                        <Grid>
+                            <TextBox x:Name="NameBox" Style="{StaticResource Input}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="24"
+                                     AutomationProperties.Name="Name des Presets" />
+                            <TextBlock Text="{Binding Draft.AutoName}" Foreground="#9AA1A3" Margin="11,0" VerticalAlignment="Center"
                                        IsHitTestVisible="False" Visibility="{Binding HasNoName, Converter={StaticResource Show}}" />
                         </Grid>
                     </StackPanel>
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Style="{StaticResource Heading}" Text="Ziel" />
-                        <ItemsControl ItemsSource="{Binding Targets}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
+                    <StackPanel Grid.Column="2" ToolTip="{Binding TargetInfo}">
+                        <TextBlock Style="{StaticResource Heading}" Text="Auflösung" />
+                        <ComboBox ItemsSource="{Binding TargetList}" SelectedValue="{Binding Target}" AutomationProperties.Name="Auflösung" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" ToolTip="Das Ergebnis hat immer eine konstante Bildrate">
+                        <TextBlock Style="{StaticResource Heading}" Text="fps" />
+                        <ComboBox ItemsSource="{Binding Rates}" SelectedValue="{Binding Rate}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="fps" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Style="{StaticResource Heading}" Text="Bitrate" />
+                        <ComboBox ItemsSource="{Binding Qualities}" SelectedValue="{Binding Quality}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Bitrate" />
                     </StackPanel>
                 </Grid>
-                <StackPanel Margin="0,16,0,0" Visibility="{Binding IsVideo, Converter={StaticResource Show}}">
-                    <TextBlock Style="{StaticResource Heading}" Text="Bildrate (immer konstant)" />
-                    <ItemsControl ItemsSource="{Binding Rates}" ItemTemplate="{StaticResource CompactChoice}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
-                </StackPanel>
-                <Grid Margin="0,16,0,0" Visibility="{Binding IsVideo, Converter={StaticResource Show}}">
+                <Grid Margin="0,12,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition />
-                        <ColumnDefinition Width="32" />
-                        <ColumnDefinition />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Heading}" Text="Video-Bitrate" />
-                        <ItemsControl ItemsSource="{Binding Qualities}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Style="{StaticResource Heading}" Text="Tonspuren" />
-                        <ItemsControl ItemsSource="{Binding AudioModes}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
-                    </StackPanel>
-                </Grid>
-                <Grid Margin="0,16,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition />
-                        <ColumnDefinition Width="32" />
-                        <ColumnDefinition />
+                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Style="{StaticResource Heading}" Text="Farbe" />
                         <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition />
-                                <ColumnDefinition Width="132" />
-                            </Grid.ColumnDefinitions>
-                            <local:ColorPicker Hex="{Binding Color}" />
-                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                                <Border Height="56" CornerRadius="5" Background="{Binding Preset.Color}" Margin="0,0,0,12" />
-                                <TextBox Text="{Binding HexText, UpdateSourceTrigger=PropertyChanged}" LostFocus="Hex_LostFocus" GotKeyboardFocus="Hex_GotFocus"
-                                         Height="44" FontSize="17" Padding="8,0" Background="{StaticResource Field}" Foreground="White" CaretBrush="White"
-                                         VerticalContentAlignment="Center" AutomationProperties.Name="Hex-Farbe">
-                                    <TextBox.Style>
-                                        <Style TargetType="TextBox">
-                                            <Setter Property="BorderBrush" Value="#8B9294" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HexIsValid}" Value="False">
-                                                    <Setter Property="BorderBrush" Value="#FF8A80" />
-                                                    <Setter Property="ToolTip" Value="Gültig sind zum Beispiel #FF8800 oder F80" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBox.Style>
-                                </TextBox>
-                            </StackPanel>
+                            <TextBox Text="{Binding HexText, UpdateSourceTrigger=PropertyChanged}" LostFocus="Hex_LostFocus" GotKeyboardFocus="Hex_GotFocus"
+                                     Padding="76,0,8,0" AutomationProperties.Name="Hex-Farbe">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox" BasedOn="{StaticResource Input}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HexIsValid}" Value="False">
+                                                <Setter Property="BorderBrush" Value="#FF8A80" />
+                                                <Setter Property="ToolTip" Value="Gültig sind zum Beispiel #FF8800 oder F80" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                            <ToggleButton x:Name="Swatch" Width="66" HorizontalAlignment="Left" Margin="4" Background="{Binding Color}" Cursor="Hand"
+                                          ToolTip="Farbe wählen" AutomationProperties.Name="Farbe wählen" FocusVisualStyle="{StaticResource FocusRing}">
+                                <ToggleButton.Style>
+                                    <Style TargetType="ToggleButton">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <Border Background="{TemplateBinding Background}" CornerRadius="3" />
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <!-- Sonst öffnet der Klick, der die Farbwahl schließt, sie gleich wieder. -->
+                                            <Trigger Property="IsChecked" Value="True"><Setter Property="IsHitTestVisible" Value="False" /></Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ToggleButton.Style>
+                            </ToggleButton>
+                            <Popup IsOpen="{Binding IsChecked, ElementName=Swatch}" StaysOpen="False" Placement="Bottom" VerticalOffset="4" AllowsTransparency="True">
+                                <Border Width="240" Padding="12" Background="{StaticResource Ground}" BorderBrush="#8B9294" BorderThickness="1" CornerRadius="5">
+                                    <local:ColorPicker Hex="{Binding Color}" />
+                                </Border>
+                            </Popup>
                         </Grid>
                     </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <Grid Margin="0,0,0,12" Visibility="{Binding IsVideo, Converter={StaticResource Show}}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="3*" />
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="2*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel ToolTip="Entrauscht das Original vor allen anderen Schritten">
-                                <TextBlock Style="{StaticResource Heading}" Text="Denoising" />
-                                <ItemsControl ItemsSource="{Binding DenoiseLevels}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" ToolTip="Vergrößert kleinere Videos mit Real-ESRGAN. Braucht eine Grafikkarte mit DirectX 12.">
-                                <TextBlock Style="{StaticResource Heading}" Text="Superscaling" />
-                                <ItemsControl ItemsSource="{Binding SuperscaleModes}" ItemTemplate="{StaticResource ChoiceTemplate}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-6,0" Focusable="False" />
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock Text="{Binding Info}" Foreground="{StaticResource SoftText}" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="2" ToolTip="AAC Stereo mit 160 kbit/s, normalisiert auf −3 dBFS. Passthrough lässt den Ton unverändert, nur PCM wird zu AAC.">
+                        <TextBlock Style="{StaticResource Heading}" Text="Audio" />
+                        <ComboBox ItemsSource="{Binding AudioModes}" SelectedValue="{Binding Audio}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Audio" />
                     </StackPanel>
+                    <StackPanel Grid.Column="4" ToolTip="Entrauscht das Original vor allen anderen Schritten">
+                        <TextBlock Style="{StaticResource Heading}" Text="Denoising" />
+                        <ComboBox ItemsSource="{Binding DenoiseLevels}" SelectedValue="{Binding Denoise}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Denoising" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6" ToolTip="Vergrößert kleinere Videos und Bilder mit Real-ESRGAN. Braucht eine Grafikkarte mit DirectX 12.">
+                        <TextBlock Style="{StaticResource Heading}" Text="Superscale" />
+                        <ComboBox ItemsSource="{Binding SuperscaleModes}" SelectedValue="{Binding Superscale}" IsEnabled="{Binding CanSuperscale}" AutomationProperties.Name="Superscale" />
+                    </StackPanel>
+                    <Button Grid.Column="8" Style="{StaticResource Primary}" Content="Preset speichern" Click="Save_Click" VerticalAlignment="Bottom" />
                 </Grid>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-                    <Button Style="{StaticResource Secondary}" Content="Dateien wählen …" Click="Browse_Click" Margin="0,0,8,0" />
-                    <Button Style="{StaticResource Primary}" Content="Preset speichern" Click="Save_Click" />
-                </StackPanel>
+                <TextBlock Text="{Binding Error}" Foreground="#FF8A80" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding HasError, Converter={StaticResource Show}}" />
             </StackPanel>
         </Border>
 

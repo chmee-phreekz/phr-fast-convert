@@ -5,8 +5,12 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.For
 $auto = [System.Windows.Automation.AutomationElement]
 New-Item -ItemType Directory -Force screenshots | Out-Null
 
-function Find($name, $root = $script:window, $seconds = 15) {
+function Find($name, $root = $script:window, $seconds = 15, $type) {
     $condition = [System.Windows.Automation.PropertyCondition]::new($auto::NameProperty, $name)
+    if ($type) {
+        $condition = [System.Windows.Automation.AndCondition]::new($condition,
+            [System.Windows.Automation.PropertyCondition]::new($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::$type))
+    }
     for ($i = 0; $i -lt $seconds * 5; $i++) {
         $found = $root.FindFirst('Descendants', $condition)
         if ($found) { return $found }
@@ -15,6 +19,53 @@ function Find($name, $root = $script:window, $seconds = 15) {
     throw "Nicht gefunden: $name"
 }
 function Click($name) { (Find $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500 }
+function Choose($list, $entry) {
+    $box = Find $list -type ComboBox
+    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 300
+    (Find $entry $box -type ListItem).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 200
+    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+    Start-Sleep -Milliseconds 300
+}
+function Texts {
+    $condition = [System.Windows.Automation.PropertyCondition]::new($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    # Texte aus Vorlagen, etwa auf den Quadraten, zeigt nur die ungefilterte Ansicht.
+    $request = [System.Windows.Automation.CacheRequest]::new()
+    $request.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
+    $request.Push()
+    try { $window.FindAll('Descendants', $condition) | ForEach-Object { $_.Current.Name } } finally { $request.Pop() }
+}
+function Open-App {
+    $script:process = Start-Process $App -PassThru
+    for ($i = 0; $i -lt 150 -and $process.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
+    if ($process.MainWindowHandle -eq 0) { throw 'Kein Fenster' }
+    $script:window = $auto::FromHandle($process.MainWindowHandle)
+    Start-Sleep 1
+}
+# Zieht die Datei mit der echten Maus auf ein Quadrat.
+Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);'
+function Drag-To($name) {
+    Start-Process pwsh -ArgumentList '-NoProfile', '-STA', '-File', "`"$PSScriptRoot/ziehen.ps1`"", '-Datei', "`"$source`"" -NoNewWindow
+    $root = $auto::RootElement
+    Find 'Quelle' $root 40 | Out-Null
+    Start-Sleep 1
+    $target = (Find $name).Current.BoundingRectangle
+    $x0 = 160; $y0 = 860; $x1 = [int]($target.X + $target.Width / 2); $y1 = [int]($target.Y + $target.Height / 2)
+    [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new($x0, $y0)
+    Start-Sleep -Milliseconds 300
+    [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    for ($i = 1; $i -le 20; $i++) {
+        [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new($x0 + ($x1 - $x0) * $i / 20, $y0 + ($y1 - $y0) * $i / 20)
+        [Win.Mouse]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 50
+    }
+    Photo '3-ziehen'
+    [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
+}
 function Set-Color($hex) {
     (Find 'Hex-Farbe').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($hex)
     Start-Sleep -Milliseconds 300
@@ -34,51 +85,65 @@ if ($color.R -ne 255 -or $color.G -ne 136 -or $color.B -ne 0) { throw "Falsches 
 
 $folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
 $source = Join-Path $folder.FullName 'Probe.mov'
-ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=10:r=25 -f lavfi -i sine=440:d=10 -c:v mpeg4 -c:a pcm_s16le $source
+ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:d=20:r=25 -f lavfi -i sine=440:d=20 -c:v mpeg4 -c:a pcm_s16le $source
 
-$process = Start-Process $App -PassThru
+$settings = "$env:APPDATA/phr-fast-convert"
 try {
-    for ($i = 0; $i -lt 150 -and $process.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
-    if ($process.MainWindowHandle -eq 0) { throw 'Kein Fenster' }
-    $window = $auto::FromHandle($process.MainWindowHandle)
-    Start-Sleep 1
+    # Eine fehlerhafte Config-Datei: Hinweis im Kopf, eingebaute Werte, Datei bleibt unverändert.
+    New-Item -ItemType Directory -Force $settings | Out-Null
+    Set-Content "$settings/config.json" '{ "sizes": [ kaputt'
+    Open-App
+    if (!((Texts) -match 'config.json konnte nicht gelesen werden')) { throw 'Kein Hinweis auf die fehlerhafte Config-Datei' }
+    Photo '0-config-fehler'
+    if ((Get-Content "$settings/config.json") -ne '{ "sizes": [ kaputt') { throw 'Config-Datei wurde überschrieben' }
+    $process.Kill(); $process.WaitForExit()
+    Remove-Item "$settings/config.json"
+
+    Open-App
+    if (!(Test-Path "$settings/config.json")) { throw 'Config-Datei wurde nicht angelegt' }
+    if ((Texts) -match 'konnte nicht gelesen') { throw 'Hinweis ohne Grund' }
     Photo '1-start'
     $closed = $window.Current.BoundingRectangle.Height
 
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
-    Click 'FHD big'; Set-Color '#2F9E8F'
-    Click 'UHD normal'; Set-Color '#5B6EE1'
-    Click 'HD small'; Set-Color '#C2478D'
-    Click 'Audio MP3'; Set-Color '#E3C23C'
-    Photo 'nur-audio'
-    Click 'FHD small'; Set-Color '#FF8800'; Click 'Bildrate 25'
+    foreach ($tile in @('FHD big', '#2F9E8F'), @('UHD normal', '#5B6EE1'), @('HD small', '#C2478D'), @('Audio MP3', '#E3C23C'), @('Original small', '#7FB3D5')) {
+        Click $tile[0]; Set-Color $tile[1]; Click 'Preset speichern'
+    }
+    Click 'FHD small'; Set-Color '#FF8800'; Choose 'fps' '25'; Click 'Preset speichern'
+
+    # Ohne Speichern verfällt eine Änderung.
+    Click 'FHD small'; Choose 'Bitrate' 'Big  25 Mbit/s'; Click 'FHD small'
+    if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Einstellungen nicht geschlossen' }
+    Click 'FHD small'
     Photo 'readme'
-    Click 'Bildrate 50'
-    Click 'Ziel Wie Original'
-    Find 'Original small' | Out-Null
-    Photo 'original'
-    Click 'Ziel UHD'
-    Click 'Bitrate Big'
-    Find 'UHD big' | Out-Null
+    if (!((Texts) -contains 'small AAC')) { throw 'Änderung galt ohne Speichern' }
+
+    (Find 'Farbe wählen').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep 1
+    Photo '2-farbe'
+    (Find 'Farbe wählen').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Choose 'Auflösung' 'Wie Original'
+    if ((Find 'Superscale' -type ComboBox).Current.IsEnabled) { throw 'Superscale ist bei „Wie Original“ wählbar' }
+    Choose 'Auflösung' 'UHD  3840 × 2160'
+    Choose 'fps' '50'
+    Choose 'Bitrate' 'Big  40 Mbit/s'
+    Choose 'Denoising' 'Leicht'
+    Choose 'Superscale' 'An'
+    Choose 'Superscale' 'Aus'
     Set-Color 'f80'
-    Click 'Denoising Leicht'
-    Click 'Superscaling An'
-    Click 'Superscaling Aus'
     Photo '2-einstellen'
     if ($window.Current.BoundingRectangle.Height -le $closed) { throw 'Einstellungen nicht sichtbar' }
+    Click 'Preset speichern'
 
-    # Der Dateidialog blockiert den Klick, deshalb kommt die Eingabe aus einem eigenen Prozess.
-    $typing = Start-Job -ArgumentList $source { param($path)
-        Add-Type -AssemblyName System.Windows.Forms
-        Start-Sleep 5
-        [System.Windows.Forms.SendKeys]::SendWait($path + '{ENTER}')
-    }
-    Click 'Dateien wählen …'
+    Drag-To 'UHD big'
     Find 'Abbrechen' | Out-Null
-    Start-Sleep 4
+    for ($i = 0; $i -lt 300 -and !($time = (Texts) -match 'noch etwa .* insgesamt etwa'); $i++) { Start-Sleep -Milliseconds 100 }
+    if (!$time) { throw 'Keine Restzeit' }
+    Write-Host "Ergebnis: Anzeige $time"
     Photo '3-fortschritt'
-    for ($i = 0; $i -lt 480 -and !($output = Get-ChildItem $folder -Filter 'Probe_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
+    for ($i = 0; $i -lt 960 -and !($output = Get-ChildItem $folder -Filter 'Probe_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
     if (!$output) { throw 'Keine Ausgabedatei' }
+    Start-Sleep 1
     Photo '4-fertig'
     $stream = ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of csv=p=0 $output[0].FullName
     Write-Host "Ergebnis: $($output[0].Name) $stream"

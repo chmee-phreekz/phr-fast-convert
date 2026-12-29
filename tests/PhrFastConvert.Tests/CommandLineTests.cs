@@ -14,7 +14,7 @@ public sealed class CommandLineTests : IDisposable
     {
         _store = new(Path.Combine(_folder, "einstellungen", "presets.json"));
         var presets = Preset.Defaults.ToArray();
-        presets[1] = new(Target.Hd, Quality.Small, AudioMode.Aac, "Mein Preset", FrameRate: FrameRate.Fps50);
+        presets[1] = new(Targets.Hd, Quality.Small, AudioMode.Aac, "Mein Preset", FrameRate: FrameRate.Fps50);
         presets[2] = presets[3] with { Name = "Doppelt" };
         presets[3] = presets[3] with { Name = "Doppelt" };
         _store.Save(presets);
@@ -60,7 +60,7 @@ public sealed class CommandLineTests : IDisposable
     [InlineData("clip.mov")]
     [InlineData("--preset")]
     [InlineData("--preset", "1")]
-    [InlineData("--preset", "6", "clip.mov")]
+    [InlineData("--preset", "7", "clip.mov")]
     [InlineData("--preset", "Doppelt", "clip.mov")]
     [InlineData("--preset", "1", "gibtsnicht*.mov")]
     [InlineData("--quatsch", "clip.mov")]

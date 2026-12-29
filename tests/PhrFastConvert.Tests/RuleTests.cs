@@ -11,15 +11,15 @@ public class RuleTests
     [InlineData(4.0 / 3, 1440, 1080)]  // schmaler: Höhe fest
     [InlineData(9.0 / 16, 608, 1080)]  // Hochformat
     public void Size_follows_the_fixed_side(double aspect, int width, int height) =>
-        Assert.Equal((width, height), FfmpegArguments.FitSize(Preset.VideoTargets[Target.Fhd], aspect));
+        Assert.Equal((width, height), FfmpegArguments.FitSize(SizeConfig.Standard.Find(Targets.Fhd)!, aspect));
 
     [Theory]
-    [InlineData(Target.Uhd, 40, 30, 20)]
-    [InlineData(Target.Fhd, 25, 14, 8)]
-    [InlineData(Target.P900, 20, 12, 7)]
-    [InlineData(Target.Hd, 10, 7, 5)]
-    public void Bitrates_match_the_specification(Target target, int big, int normal, int small) =>
-        Assert.Equal([big, normal, small],
+    [InlineData(Targets.Uhd, 40, 30, 20)]
+    [InlineData(Targets.Fhd, 25, 14, 8)]
+    [InlineData(Targets.P900, 20, 12, 7)]
+    [InlineData(Targets.Hd, 10, 7, 5)]
+    public void Bitrates_match_the_specification(string target, int big, int normal, int small) =>
+        Assert.Equal(new double[] { big, normal, small },
             Enum.GetValues<Quality>().Select(q => new Preset(target, q, AudioMode.Aac).MbitsFor(Video(640, 360))));
 
     private static VideoStream Video(int w, int h, double pixel = 1, bool rotated = false) => new(0, w, h, pixel, rotated, false, "", "");
@@ -33,9 +33,9 @@ public class RuleTests
     [InlineData(1600, 900, 1.0, false, 1600, 900, 7)]
     [InlineData(720, 576, 64 / 45.0, false, 1024, 576, 5)] // Pixel werden 1:1
     [InlineData(641, 361, 1.0, false, 640, 360, 5)]        // H.264 braucht gerade Werte
-    public void Original_keeps_the_size_and_takes_the_nearest_bitrate(int w, int h, double pixel, bool rotated, int width, int height, int mbits)
+    public void Original_keeps_the_size_and_takes_the_nearest_bitrate(int w, int h, double pixel, bool rotated, int width, int height, double mbits)
     {
-        var preset = new Preset(Target.Original, Quality.Small, AudioMode.Aac, Superscale: true);
+        var preset = new Preset(Targets.Original, Quality.Small, AudioMode.Aac, Superscale: true);
         var video = Video(w, h, pixel, rotated);
         Assert.Equal((width, height), FfmpegArguments.OutputSize(preset, video));
         Assert.Equal(mbits, preset.MbitsFor(video));
@@ -45,7 +45,7 @@ public class RuleTests
     [Fact]
     public void Original_is_readable_on_the_button()
     {
-        var preset = new Preset(Target.Original, Quality.Small, AudioMode.Aac, Superscale: true);
+        var preset = new Preset(Targets.Original, Quality.Small, AudioMode.Aac, Superscale: true);
         Assert.Equal("Original small", preset.DisplayName);
         Assert.Equal(["Originalgröße und -fps", "small AAC"], preset.Summary);
         Assert.Equal("Originalgröße 25fps", (preset with { FrameRate = FrameRate.Fps25 }).Summary[0]);
@@ -82,10 +82,10 @@ public class RuleTests
     [Fact]
     public void Button_shows_the_important_settings()
     {
-        var preset = new Preset(Target.Fhd, Quality.Small, AudioMode.Aac, FrameRate: FrameRate.Fps25);
+        var preset = new Preset(Targets.Fhd, Quality.Small, AudioMode.Aac, FrameRate: FrameRate.Fps25);
         Assert.Equal(["1920x1080 25fps", "small AAC"], preset.Summary);
         Assert.Equal(["1280x720 Original-fps", "big Passthrough", "Denoise stark, Superscale"],
-            new Preset(Target.Hd, Quality.Big, AudioMode.Passthrough, "", Denoise.Strong, true).Summary);
+            new Preset(Targets.Hd, Quality.Big, AudioMode.Passthrough, "", Denoise.Strong, true).Summary);
     }
 
     [Theory]
@@ -111,10 +111,17 @@ public class RuleTests
         Assert.Equal(Preset.Defaults, store.Load());
 
         var changed = Preset.Defaults.ToArray();
-        changed[1] = new(Target.Original, Quality.Small, AudioMode.Aac);
-        changed[2] = new(Target.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true, "#FF8800", FrameRate.Fps50);
+        changed[1] = new(Targets.Original, Quality.Small, AudioMode.Aac);
+        changed[2] = new(Targets.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true, "#FF8800", FrameRate.Fps50);
         store.Save(changed);
         Assert.Equal(changed, store.Load());
+
+        // Bis v0.53 gab es fünf Presets und andere Namen für die Größen.
+        File.WriteAllText(path, """[{"Target":"P900","Quality":"Big","Audio":"Aac","Name":"Alt"},{"Target":"Uhd","Quality":"Small","Audio":"Aac"}]""");
+        var old = store.Load();
+        Assert.Equal(6, old.Count);
+        Assert.Equal(("Alt", "1600x900 Original-fps", "UHD small"), (old[0].DisplayName, old[0].Summary[0], old[1].DisplayName));
+        Assert.Equal(Preset.Defaults.Skip(2), old.Skip(2));
 
         File.WriteAllText(path, "{ kaputt");
         Assert.Equal(Preset.Defaults, store.Load());

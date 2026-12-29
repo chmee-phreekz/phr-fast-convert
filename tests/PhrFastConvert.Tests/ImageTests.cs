@@ -8,7 +8,7 @@ public sealed class ImageTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("phr bild %d ").FullName;
     private readonly Converter _converter = Locate();
-    private static readonly Preset Hd = new(Target.Hd, Quality.Small, AudioMode.Aac, Denoise: Denoise.Strong);
+    private static readonly Preset Hd = new(Targets.Hd, Quality.Small, AudioMode.Aac, Denoise: Denoise.Strong);
 
     public void Dispose() => Directory.Delete(_folder, true);
 
@@ -78,7 +78,7 @@ public sealed class ImageTests : IDisposable
     public async Task Original_size_keeps_every_pixel()
     {
         static (int, int, int, int) Pattern(int x, int y) => (x * 7 % 256, y * 11 % 256, (x + y) * 5 % 256, 255 - x % 200);
-        var (info, rgba, _) = await Run(Write("muster.png", 161, 91, Pattern, Png), Hd with { Target = Target.Original, Superscale = true });
+        var (info, rgba, _) = await Run(Write("muster.png", 161, 91, Pattern, Png), Hd with { Target = Targets.Original, Superscale = true });
         Assert.Equal((161, 91, "rgba"), (info.Width, info.Height, info.PixelFormat));
         for (var i = 0; i < 161 * 91; i++)
             Assert.Equal(Pattern(i % 161, i / 161), (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]));
