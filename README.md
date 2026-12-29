@@ -7,6 +7,7 @@ A Windows app that converts videos, audio files and images by drag and drop. You
 ![Window with six colored presets and the settings of preset 1](docs/settings.png)
 
 - [Install](#install)
+- [Hardware acceleration](#hardware-acceleration)
 - [Quick start](#quick-start)
 - [Preset settings](#preset-settings)
 - [While converting](#while-converting)
@@ -22,6 +23,32 @@ A Windows app that converts videos, audio files and images by drag and drop. You
 2. Start `phr-fast-convert.exe`. FFmpeg is included, nothing else needs to be installed.
 
 The app is not signed, so Windows may show a warning the first time. Before Windows 11 24H2, a black console window flashes briefly when you start the app. That is harmless.
+
+## Hardware acceleration
+
+When the app starts, it tests what the graphics card can do and shows the result in the title bar, for example `phr-fast-convert | NVENC · Vulkan · DX12`:
+
+| Label | Meaning | Used for |
+| --- | --- | --- |
+| `NVENC`, `AMF`, `QSV` | Video encoder of an NVIDIA, AMD or Intel graphics card | Encoder “GPU” |
+| `Vulkan` or `OpenCL` | Computing on the graphics card. Vulkan is preferred. | Denoising “Light” and “Strong” |
+| `DX12` | DirectX 12 for neural networks | Superscale |
+| `CPU only` | None of these work | |
+
+What runs where:
+
+| Step | With a suitable graphics card | Otherwise |
+| --- | --- | --- |
+| Decoding | CPU (FFmpeg) | CPU (FFmpeg) |
+| Denoising Fast | CPU, algorithm hqdn3d | the same |
+| Denoising Light, Strong | graphics card, algorithm nlmeans | CPU, the same algorithm |
+| Superscale | graphics card, neural network Real-ESRGAN | CPU, the same network |
+| Scaling, sharpening, HDR to SDR | CPU (FFmpeg) | CPU (FFmpeg) |
+| Encoding | graphics card, if the preset is set to “GPU” | CPU, x264 or x265 |
+
+Everything also works on the CPU. If a label is missing, the CPU takes over that step, which is slower. Superscaling a video on the CPU takes seconds per frame, so it only makes sense for images and very short clips.
+
+If the computer has two graphics cards, as many laptops do, the app uses the more powerful one. If a label is missing although your card should support it, update the graphics driver first.
 
 ## Quick start
 
@@ -43,7 +70,7 @@ The new file is saved next to the original, for example `Interview_P1_2026122821
 | **Color** | Color of the tile, from the picker or as a hex value |
 | **Audio** | AAC normalized or Passthrough. For Audio only: MP3 192, AAC 192 or Opus 160 kbit/s |
 | **Denoising** | Off, Fast, Light or Strong |
-| **Superscale** | Off or On |
+| **Superscale** | Off or On, very slow without a graphics card with DirectX 12 |
 | **Sharpening** | Off, Light or Medium |
 
 The tile shows the most important settings, for example `1920x1080@24p` and `8 Mbit/s AAC`. `@orig` means that the frame rate of the original is kept. While a file is converting, its real frame rate is shown instead.
@@ -216,9 +243,9 @@ These are rough guide values, measured with a few short clips. They depend heavi
 **Denoising, superscaling, sharpening**
 
 - All three are off by default and can be combined freely.
-- Denoising **Light** and **Strong** use the FFmpeg filter nlmeans, on the graphics card through Vulkan, otherwise much slower on the CPU.
+- Denoising **Light** and **Strong** use the FFmpeg filter nlmeans, on the graphics card through Vulkan or OpenCL, otherwise much slower on the CPU.
 - Denoising **Fast** uses the FFmpeg filter hqdn3d on the CPU. It takes little time and suits light noise. Against heavy noise it does very little, use Strong there.
-- Superscaling enlarges smaller videos and images with the neural network Real-ESRGAN. It needs a graphics card with DirectX 12.
+- Superscaling enlarges smaller videos and images with the neural network Real-ESRGAN. It uses a graphics card with DirectX 12, otherwise the much slower CPU.
 - Sharpening uses the FFmpeg filter cas, which sharpens edges without bright or dark fringes.
 
 To try them out, use the [test video](testvideo) with three noise levels.

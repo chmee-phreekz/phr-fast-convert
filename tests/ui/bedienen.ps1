@@ -36,6 +36,11 @@ function Texts {
     $request.Push()
     try { $window.FindAll('Descendants', $condition) | ForEach-Object { $_.Current.Name } } finally { $request.Pop() }
 }
+# Die Kürzel stehen im Fensterkopf, sobald die Hardware geprüft ist.
+function Wait-Title {
+    for ($i = 0; $i -lt 150 -and $window.Current.Name -notmatch '\|'; $i++) { Start-Sleep -Milliseconds 200 }
+    $window.Current.Name
+}
 function Open-App {
     $script:process = Start-Process $App -PassThru
     for ($i = 0; $i -lt 150 -and $process.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $process.Refresh() }
@@ -102,7 +107,29 @@ try {
     $process.Kill(); $process.WaitForExit()
     Remove-Item "$settings/config.json"
 
+    # Ohne Grafikkarte: Der Fensterkopf sagt es, und Superscaling rechnet auf der CPU.
     Open-App
+    $title = Wait-Title
+    Write-Host "Ergebnis: Fensterkopf $title"
+    if ($title -ne 'phr-fast-convert  |  CPU only') { throw "Fensterkopf: $title" }
+    Click 'FHD small'
+    Choose 'Superscale' 'On (CPU, slow)'
+    Photo '0-ohne-grafikkarte'
+    Click 'Save preset'
+    $picture = "$env:TEMP/phr-ui/Bild.png"
+    ffmpeg -v error -y -f lavfi -i testsrc2=s=960x540 -frames:v 1 $picture
+    Drag-To 'FHD small' $picture
+    for ($i = 0; $i -lt 200 -and !((Texts) -match 'superscaling on the CPU'); $i++) { Start-Sleep -Milliseconds 100 }
+    if (!((Texts) -match 'superscaling on the CPU')) { throw 'Kein Hinweis auf Superscaling mit der CPU' }
+    for ($i = 0; $i -lt 200 -and !(Get-ChildItem "$env:TEMP/phr-ui" -Filter 'Bild_P1_*.png'); $i++) { Start-Sleep -Milliseconds 200 }
+    if (!(Get-ChildItem "$env:TEMP/phr-ui" -Filter 'Bild_P1_*.png')) { throw 'Kein vergrößertes Bild' }
+    $process.Kill(); $process.WaitForExit()
+    Remove-Item "$settings/*.json"
+
+    # Ab hier spielt der Test eine Grafikkarte vor. Gerechnet wird trotzdem auf der CPU.
+    $env:PHR_TEST_HARDWARE = 'NVENC Vulkan DX12'
+    Open-App
+    if ((Wait-Title) -ne 'phr-fast-convert  |  NVENC · Vulkan · DX12') { throw "Fensterkopf: $(Wait-Title)" }
     if (!(Test-Path "$settings/config.json")) { throw 'Config-Datei wurde nicht angelegt' }
     if ((Texts) -match 'could not be read') { throw 'Hinweis ohne Grund' }
     Photo '1-start'

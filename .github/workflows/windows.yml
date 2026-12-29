@@ -71,4 +71,7 @@ jobs:
           known=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
           if grep -qxF "$tag" <<< "$known"; then echo "$tag gibt es schon"; exit 0; fi
           zip -qr "phr-fast-convert-$tag-win-x64.zip" phr-fast-convert
-          gh release create "$tag" "phr-fast-convert-$tag-win-x64.zip" --target "$GITHUB_SHA" --title "$tag" --notes-file docs/release.md
+          # Werden zwei Versionen kurz nacheinander gebaut, kann die ältere zuletzt fertig werden. „Latest“ bleibt trotzdem die höchste.
+          highest=$(printf '%s\n' "$known" "$tag" | sort -V | tail -1)
+          latest=$([ "$highest" = "$tag" ] && echo true || echo false)
+          gh release create "$tag" "phr-fast-convert-$tag-win-x64.zip" --latest="$latest" --target "$GITHUB_SHA" --title "$tag" --notes-file docs/release.md

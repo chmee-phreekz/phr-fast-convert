@@ -60,6 +60,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
 {
     private Preset _draft = Preset.Defaults[0];
     private string _hexText = "", _label = "", _error = "";
+    private bool _hasUpscaler = true;
 
     public Preset Draft => _draft;
     public string Heading => $"Name of {_label}";
@@ -72,6 +73,14 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
         _label = slot.Label;
         _hexText = _draft.Color;
         _error = "";
+        Refresh();
+    }
+
+    /// <summary>Ohne passende Grafikkarte rechnet die CPU. Das steht dann schon in der Auswahl.</summary>
+    public void Apply(Hardware hardware)
+    {
+        _hasUpscaler = hardware.DirectX12;
+        SuperscaleModes[1].Label = _hasUpscaler ? "On" : "On (CPU, slow)";
         Refresh();
     }
 
@@ -88,6 +97,9 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public IReadOnlyList<Option> AudioFormats { get; } = Enum.GetValues<AudioFormat>().Select(f => new Option(f, Preset.Describe(f))).ToArray();
     public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Fast, "Fast"), new(Denoise.Light, "Light"), new(Denoise.Strong, "Strong")];
     public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Off"), new(true, "On")];
+    public string SuperscaleInfo => _hasUpscaler
+        ? "Enlarges smaller videos and images with Real-ESRGAN on the graphics card."
+        : "Enlarges smaller videos and images with Real-ESRGAN. No graphics card with DirectX 12 was found, so the CPU does it. That takes very long for videos.";
 
     public IReadOnlyList<Option> SharpenLevels { get; } = [new(Sharpen.Off, "Off"), new(Sharpen.Light, "Light"), new(Sharpen.Medium, "Medium")];
     public IReadOnlyList<Option> Codecs { get; } = Enum.GetValues<VideoCodec>().Select(c => new Option(c, Preset.Describe(c))).ToArray();
@@ -228,6 +240,19 @@ public sealed class MainViewModel : Observable
         };
     }
 
+    /// <summary>Name der App und, sobald die Prüfung fertig ist, die Kürzel der Hardware-Beschleunigung.</summary>
+    public string WindowTitle { get; private set; } = "phr-fast-convert";
+
+    public async Task DetectHardwareAsync()
+    {
+        var pretended = Environment.GetEnvironmentVariable("PHR_TEST_HARDWARE"); // nur für den Bedienungstest
+        if (pretended is null && _converter is null) return;
+        var hardware = pretended is not null ? Hardware.Parse(pretended) : await _converter!.DetectHardwareAsync();
+        WindowTitle += $"  |  {hardware.Label}";
+        Editor.Apply(hardware);
+        Changed(nameof(WindowTitle));
+    }
+
     public IReadOnlyList<SlotViewModel> Slots { get; }
     public EditorViewModel Editor { get; }
     public string ConfigError { get; }
@@ -259,6 +284,12 @@ public sealed class MainViewModel : Observable
     {
         Stages[2].Name = name.Length > 0 ? $"{EncodeName}, {name}" : EncodeName;
         Notice = name == Converter.CpuFallback ? "No suitable GPU encoder found, using the CPU." : "";
+        Changed(nameof(Notice), nameof(HasNotice));
+    }
+
+    private void ShowSlowSuperscale()
+    {
+        Notice = $"{Notice} {Converter.SlowSuperscale}".Trim();
         Changed(nameof(Notice), nameof(HasNotice));
     }
 
@@ -373,7 +404,8 @@ public sealed class MainViewModel : Observable
                     if (_converter is null) throw new ConversionException("FFmpeg is missing. ffmpeg.exe and ffprobe.exe belong in the folder “ffmpeg” next to the app.");
                     job.Finish(await _converter.ConvertAsync(job.Source, job.Slot, job.Preset, new Progress<double>(job.Report), cancel.Token, _meter,
                         info => _ui.InvokeAsync(() => { job.Describe(info); if (job.State == JobState.Running) Slots[job.Slot - 1].Source = info; }),
-                        name => _ui.InvokeAsync(() => ShowEncoder(name))));
+                        name => _ui.InvokeAsync(() => ShowEncoder(name)),
+                        () => _ui.InvokeAsync(ShowSlowSuperscale)));
                 }
                 catch (Exception e) when (e is ConversionException or IOException or UnauthorizedAccessException or Win32Exception)
                 {

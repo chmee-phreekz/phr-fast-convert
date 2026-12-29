@@ -10,7 +10,7 @@ Windows app that converts videos, audio files and images by drag and drop, with 
 - HDR is kept with 10 bit, otherwise converted to SDR
 - Audio unchanged or as normalized AAC; audio only as MP3, AAC or Opus
 - Images as PNG with the same size rules, including transparency
-- Optional denoising, superscaling and sharpening for each preset. Superscaling needs a graphics card with DirectX 12.
+- Optional denoising, superscaling and sharpening for each preset. A graphics card makes them much faster.
 - Command line: `phr-fast-convert --preset 1 "C:\Videos\Interview.mov"`
 
 Everything is described in the [README](https://github.com/chmee-phreekz/phr-fast-convert#readme). The licenses of all components are in the folder `licenses` inside the ZIP.
