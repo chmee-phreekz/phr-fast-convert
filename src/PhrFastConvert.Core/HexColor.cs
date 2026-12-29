@@ -21,6 +21,14 @@ public static class HexColor
         return ((byte)(value >> 16), (byte)(value >> 8), (byte)value);
     }
 
+    /// <summary>Mischt Weiß bei, 0 lässt die Farbe unverändert, 1 ergibt Weiß.</summary>
+    public static string Lighten(string hex, double amount)
+    {
+        var (r, g, b) = ToRgb(hex);
+        byte Mix(byte c) => (byte)Math.Round(c + (255 - c) * amount);
+        return $"#{Mix(r):X2}{Mix(g):X2}{Mix(b):X2}";
+    }
+
     /// <summary>Wählt Schwarz oder Weiß, je nachdem, was auf der Farbe besser lesbar ist.</summary>
     public static string TextOn(string hex)
     {
