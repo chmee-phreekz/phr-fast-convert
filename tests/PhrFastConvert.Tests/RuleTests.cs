@@ -47,8 +47,8 @@ public class RuleTests
     {
         var preset = new Preset(Targets.Original, Quality.Small, AudioMode.Aac, Superscale: true);
         Assert.Equal("Original small", preset.DisplayName);
-        Assert.Equal(["Originalgröße und -fps", "small AAC"], preset.Summary);
-        Assert.Equal("Originalgröße 25fps", (preset with { FrameRate = FrameRate.Fps25 }).Summary[0]);
+        Assert.Equal(["Größe und fps original", "5–20 Mbit/s AAC"], preset.Summary);
+        Assert.Equal("Original@25p", (preset with { FrameRate = FrameRate.Fps25 }).Summary[0]);
         Assert.Equal("5–20 Mbit/s", preset.MbitsText);
     }
 
@@ -80,11 +80,30 @@ public class RuleTests
     public void Text_stays_readable_on_any_color(string color, string text) => Assert.Equal(text, HexColor.TextOn(color));
 
     [Fact]
+    public void Button_shows_real_values_while_a_file_is_running()
+    {
+        var file = new MediaInfo(1, new(0, 1920, 1080, 1, false, false, "", "", FrameRate: "30000/1001"), []);
+        Assert.Equal(["1280x720@29,97p", "5 Mbit/s AAC"], new Preset(Targets.Hd, Quality.Small, AudioMode.Aac).SummaryFor(file));
+        Assert.Equal(["1280x720@24p", "5 Mbit/s AAC"], new Preset(Targets.Hd, Quality.Small, AudioMode.Aac, FrameRate: FrameRate.Fps24).SummaryFor(file));
+        Assert.Equal(["1920x1080@29,97p", "8 Mbit/s AAC"], new Preset(Targets.Original, Quality.Small, AudioMode.Aac).SummaryFor(file));
+        Assert.Equal("1280x720@orig", new Preset(Targets.Hd, Quality.Small, AudioMode.Aac).SummaryFor(file with { IsImage = true })[0]);
+    }
+
+    [Fact]
+    public void Audio_only_shows_its_format()
+    {
+        var preset = new Preset(Targets.AudioOnly, Quality.Normal, AudioMode.Aac);
+        Assert.Equal(("Audio MP3", "MP3 192 kbit/s"), (preset.DisplayName, preset.Summary[0]));
+        preset = preset with { AudioFormat = AudioFormat.Opus };
+        Assert.Equal(("Audio Opus", "Opus 160 kbit/s"), (preset.DisplayName, preset.Summary[0]));
+    }
+
+    [Fact]
     public void Button_shows_the_important_settings()
     {
         var preset = new Preset(Targets.Fhd, Quality.Small, AudioMode.Aac, FrameRate: FrameRate.Fps25);
-        Assert.Equal(["1920x1080 25fps", "small AAC"], preset.Summary);
-        Assert.Equal(["1280x720 Original-fps", "big Passthrough", "Denoise stark, Superscale"],
+        Assert.Equal(["1920x1080@25p", "8 Mbit/s AAC"], preset.Summary);
+        Assert.Equal(["1280x720@orig", "10 Mbit/s Passthrough", "Denoise stark, Superscale"],
             new Preset(Targets.Hd, Quality.Big, AudioMode.Passthrough, "", Denoise.Strong, true).Summary);
     }
 
@@ -157,7 +176,7 @@ public class RuleTests
         File.WriteAllText(path, """[{"Target":"P900","Quality":"Big","Audio":"Aac","Name":"Alt"},{"Target":"Uhd","Quality":"Small","Audio":"Aac"}]""");
         var old = store.Load();
         Assert.Equal(6, old.Count);
-        Assert.Equal(("Alt", "1600x900 Original-fps", "UHD small"), (old[0].DisplayName, old[0].Summary[0], old[1].DisplayName));
+        Assert.Equal(("Alt", "1600x900@orig", "UHD small"), (old[0].DisplayName, old[0].Summary[0], old[1].DisplayName));
         Assert.Equal(Preset.Defaults.Skip(2), old.Skip(2));
 
         File.WriteAllText(path, "{ kaputt");

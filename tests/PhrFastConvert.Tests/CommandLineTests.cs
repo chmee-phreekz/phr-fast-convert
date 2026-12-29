@@ -75,7 +75,7 @@ public sealed class CommandLineTests : IDisposable
     public async Task Lists_presets_and_reports_missing_files()
     {
         Assert.Equal(CommandLine.Ok, await Run("--list"));
-        Assert.Contains("1280x720 50fps small AAC", _output.ToString());
+        Assert.Contains("1280x720@50p 5 Mbit/s AAC", _output.ToString());
         Assert.Equal(CommandLine.Failed, await Run("-p", "1", "fehlt.mov"));
         Assert.Contains("nicht gefunden", _messages.ToString());
     }

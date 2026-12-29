@@ -69,6 +69,22 @@ public sealed class ConversionTests(ITestOutputHelper log) : IDisposable
         Assert.Equal((width, height, 1.0), (info.Video!.Width, info.Video.Height, info.Video.PixelAspect));
     }
 
+    [Theory]
+    [InlineData(AudioFormat.Mp3, ".mp3", "mp3", 192)]
+    [InlineData(AudioFormat.Aac, ".m4a", "aac", 192)]
+    [InlineData(AudioFormat.Opus, ".opus", "opus", 160)]
+    public async Task Audio_only_writes_the_chosen_format(AudioFormat format, string extension, string codec, int kbits)
+    {
+        // Ton mit Rauschen, damit der Encoder die Bitrate auch braucht. 44,1 kHz gibt es bei Opus nicht.
+        var source = Make("Clip.mov", "-f lavfi -i testsrc2=s=320x180:d=4 -f lavfi -i aevalsrc=0.4*sin(440*2*PI*t)+0.04*random(0):d=4:s=44100 -c:v mpeg4 -c:a pcm_s16le");
+        var (info, peaks, path) = await Run(source, new(Targets.AudioOnly, Quality.Normal, AudioMode.Passthrough, AudioFormat: format));
+        Assert.Equal(extension, Path.GetExtension(path));
+        Assert.Null(info.Video);
+        Assert.Equal(codec, Assert.Single(info.Audio).Codec);
+        Assert.InRange(peaks[0], -5, -1);
+        Assert.InRange(new FileInfo(path).Length * 8 / 1000.0 / info.DurationSeconds, kbits * 0.75, kbits * 1.25);
+    }
+
     [Fact]
     public async Task Wrong_frame_rate_in_flv_is_corrected()
     {

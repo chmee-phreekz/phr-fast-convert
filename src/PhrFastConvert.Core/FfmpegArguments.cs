@@ -12,9 +12,16 @@ public static class FfmpegArguments
 
     public static bool IsAudioOnly(Preset preset, MediaInfo info) => preset.IsAudioOnly || info.Video is null;
 
+    /// <summary>Tonformat ohne Bild. Audiodateien auf einem Video-Preset werden MP3.</summary>
+    private static AudioFormat FormatOf(Preset preset) => preset.IsAudioOnly ? preset.AudioFormat : AudioFormat.Mp3;
+
+    /// <summary>Dateiendung der neuen Datei.</summary>
+    public static string Extension(Preset preset, MediaInfo info) =>
+        !IsAudioOnly(preset, info) ? ".mp4" : FormatOf(preset) switch { AudioFormat.Aac => ".m4a", AudioFormat.Opus => ".opus", _ => ".mp3" };
+
     public static bool CanCopy(AudioStream audio) => Mp4AudioCodecs.Contains(audio.Codec);
 
-    /// <summary>Tonspuren, die in die Zieldatei kommen. MP3 kann nur eine Spur enthalten.</summary>
+    /// <summary>Tonspuren, die in die Zieldatei kommen. Bei „Nur Audio“ ist es nur eine.</summary>
     public static IReadOnlyList<AudioStream> OutputTracks(Preset preset, MediaInfo info) =>
         IsAudioOnly(preset, info) ? info.Audio.Take(1).ToArray() : info.Audio;
 
@@ -54,8 +61,13 @@ public static class FfmpegArguments
     public static IReadOnlyList<string> ExtractProfile(string source) =>
         [.. Quiet, "-i", FileUrl(source), "-map", "0:v:0", "-frames:v", "1", "-vf", "crop=1:1:0:0:exact=1", "-c:v", "png", "-f", "image2pipe", "pipe:1"];
 
-    public static IReadOnlyList<string> EncodePng(RawImage image, bool transparent) =>
+    // cas schärft Kanten mit wenig Kontrast stärker als harte. So entstehen keine Säume wie beim klassischen unsharp.
+    private static string? SharpenFilter(Sharpen level) => level switch { Sharpen.Light => "cas=0.4", Sharpen.Medium => "cas=0.8", _ => null };
+
+    public static IReadOnlyList<string> EncodePng(RawImage image, bool transparent, Sharpen sharpen = Sharpen.Off) =>
         [.. Quiet, "-f", "rawvideo", "-pix_fmt", image.Deep ? "rgba64le" : "rgba", "-s", $"{image.Width}x{image.Height}", "-i", "pipe:0",
+            // Nur die Farben werden geschärft, die Deckkraft bleibt.
+            .. SharpenFilter(sharpen) is { } filter ? (string[])["-vf", $"format={(image.Deep ? "gbrap16le" : "gbrap")},{filter}:planes=7"] : [],
             "-frames:v", "1", "-c:v", "png", "-pred", "mixed", "-pix_fmt", (image.Deep, transparent) switch
             {
                 (true, true) => "rgba64be", (true, false) => "rgb48be", (false, true) => "rgba", _ => "rgb24",
@@ -123,10 +135,17 @@ public static class FfmpegArguments
             }
             var gain = Gain(peaksDb.GetValueOrDefault(track.Index, double.NegativeInfinity));
             args.AddRange([$"-filter:a:{i}", $"{StereoFilter(track)},volume={gain}dB:precision=float"]);
-            args.AddRange([$"-c:a:{i}", audioOnly ? "libmp3lame" : "aac", $"-b:a:{i}", audioOnly ? "192k" : "160k"]);
+            var encoder = !audioOnly ? "aac" : FormatOf(preset) switch { AudioFormat.Aac => "aac", AudioFormat.Opus => "libopus", _ => "libmp3lame" };
+            args.AddRange([$"-c:a:{i}", encoder, $"-b:a:{i}", audioOnly ? $"{Preset.Kbits(FormatOf(preset))}k" : "160k"]);
+            if (encoder == "libopus") args.AddRange([$"-ar:a:{i}", "48000"]); // Opus kennt kein 44,1 kHz
         }
 
-        args.AddRange(audioOnly ? ["-f", "mp3"] : ["-movflags", "+faststart", "-f", "mp4"]);
+        args.AddRange(!audioOnly ? ["-movflags", "+faststart", "-f", "mp4"] : FormatOf(preset) switch
+        {
+            AudioFormat.Aac => ["-movflags", "+faststart", "-f", "ipod"],
+            AudioFormat.Opus => ["-f", "opus"],
+            _ => ["-f", "mp3"],
+        });
         args.Add(FileUrl(destination));
         return args;
     }
@@ -140,9 +159,11 @@ public static class FfmpegArguments
         var (w, h) = OutputSize(preset, video);
         // Die Zieldatei hat immer eine konstante Bildrate, auch bei „Wie Original“.
         var fps = $"fps={FrameRates.Target(preset.FrameRate, video)}:start_time=0,";
-        if (raw is not null) return $"{fps}scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv,setsar=1";
+        // Ganz am Ende und nur die Helligkeit. Ohne festes Format könnte FFmpeg vorher nach RGB und danach mit falscher Matrix zurück wandeln.
+        var end = (SharpenFilter(preset.Sharpen) is { } sharpen ? $",format=yuv420p,{sharpen}:planes=1" : "") + ",setsar=1";
+        if (raw is not null) return $"{fps}scale={w}:{h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv{end}";
         var color = ConvertsToBt709(video) ? $":in_color_matrix={InputMatrix(video)}:out_color_matrix=bt709:out_range=tv" : "";
-        return $"{FirstSteps(video, denoise)}{fps}scale={w}:{h}:flags=lanczos{color},setsar=1";
+        return $"{FirstSteps(video, denoise)}{fps}scale={w}:{h}:flags=lanczos{color}{end}";
     }
 
     // HDR- und BT.2020-Material behält seine Farbkennung.

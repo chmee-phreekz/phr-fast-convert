@@ -29,7 +29,7 @@
                             <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" />
                             <TextBlock Text="{Binding Preset.DisplayName}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"
                                        TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxHeight="68" Margin="0,0,0,4" />
-                            <ItemsControl ItemsSource="{Binding Preset.Summary}" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
@@ -83,9 +83,11 @@
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="240" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -132,7 +134,10 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" ToolTip="AAC Stereo mit 160 kbit/s, normalisiert auf −3 dBFS. Passthrough lässt den Ton unverändert, nur PCM wird zu AAC.">
                         <TextBlock Style="{StaticResource Heading}" Text="Audio" />
-                        <ComboBox ItemsSource="{Binding AudioModes}" SelectedValue="{Binding Audio}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Audio" />
+                        <ComboBox ItemsSource="{Binding AudioModes}" SelectedValue="{Binding Audio}" AutomationProperties.Name="Audio"
+                                  Visibility="{Binding IsVideo, Converter={StaticResource Show}}" />
+                        <ComboBox ItemsSource="{Binding AudioFormats}" SelectedValue="{Binding AudioFormat}" AutomationProperties.Name="Audio"
+                                  Visibility="{Binding IsAudioOnly, Converter={StaticResource Show}}" />
                     </StackPanel>
                     <StackPanel Grid.Column="4" ToolTip="Entrauscht das Original vor allen anderen Schritten">
                         <TextBlock Style="{StaticResource Heading}" Text="Denoising" />
@@ -142,7 +147,11 @@
                         <TextBlock Style="{StaticResource Heading}" Text="Superscale" />
                         <ComboBox ItemsSource="{Binding SuperscaleModes}" SelectedValue="{Binding Superscale}" IsEnabled="{Binding CanSuperscale}" AutomationProperties.Name="Superscale" />
                     </StackPanel>
-                    <Button Grid.Column="8" Style="{StaticResource Primary}" Content="Preset speichern" Click="Save_Click" VerticalAlignment="Bottom" />
+                    <StackPanel Grid.Column="8" ToolTip="Schärft als letzter Schritt, bei Videos und Bildern">
+                        <TextBlock Style="{StaticResource Heading}" Text="Schärfen" />
+                        <ComboBox ItemsSource="{Binding SharpenLevels}" SelectedValue="{Binding Sharpen}" IsEnabled="{Binding IsVideo}" AutomationProperties.Name="Schärfen" />
+                    </StackPanel>
+                    <Button Grid.Column="10" Style="{StaticResource Primary}" Content="Preset speichern" Click="Save_Click" VerticalAlignment="Bottom" />
                 </Grid>
                 <TextBlock Text="{Binding Error}" Foreground="#FF8A80" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding HasError, Converter={StaticResource Show}}" />
             </StackPanel>

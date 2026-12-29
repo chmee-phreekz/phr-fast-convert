@@ -21,6 +21,9 @@ public static class FrameRates
 
     public static string Name(FrameRate rate) => Fixed.TryGetValue(rate, out var f) ? f.Name : "Wie Original";
 
+    /// <summary>Bildrate als Zahl für die Anzeige, zum Beispiel „29,97“.</summary>
+    public static string Text(string fraction) => Value(fraction).ToString("0.###", CultureInfo.GetCultureInfo("de-DE"));
+
     /// <summary>Konstante Bildrate der Zieldatei.</summary>
     public static string Target(FrameRate rate, VideoStream video) => Fixed.TryGetValue(rate, out var f) ? f.Fraction : video.FrameRate;
 

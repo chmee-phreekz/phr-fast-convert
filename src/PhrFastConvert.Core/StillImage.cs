@@ -109,6 +109,28 @@ public static partial class StillImage
         return 3 * Math.Sin(p) * Math.Sin(p / 3) / (p * p);
     }
 
+    /// <summary>
+    /// Durchsichtige Punkte direkt neben sichtbaren übernehmen deren Farbe. Sonst hält das Schärfen ihr unsichtbares Schwarz für eine Kante.
+    /// </summary>
+    public static RawImage ColorHiddenEdges(RawImage image)
+    {
+        var size = image.Deep ? 8 : 4;
+        var data = (byte[])image.Data.Clone();
+        for (var y = 0; y < image.Height; y++)
+            for (var x = 0; x < image.Width; x++)
+            {
+                var to = y * image.Width + x;
+                if (image.Read(to * 4 + 3) > 0) continue;
+                // Der deckendste Nachbar hat die verlässlichste Farbe.
+                var (best, from) = (0f, -1);
+                for (var ny = Math.Max(0, y - 1); ny <= Math.Min(image.Height - 1, y + 1); ny++)
+                    for (var nx = Math.Max(0, x - 1); nx <= Math.Min(image.Width - 1, x + 1); nx++)
+                        if (image.Read((ny * image.Width + nx) * 4 + 3) is var alpha && alpha > best) (best, from) = (alpha, ny * image.Width + nx);
+                if (from >= 0) image.Data.AsSpan(from * size, size * 3 / 4).CopyTo(data.AsSpan(to * size));
+            }
+        return image with { Data = data };
+    }
+
     /// <summary>Trennt ein Bild für das Superscaling in Farbe und Deckkraft, beide als RGB mit acht Bit.</summary>
     public static (byte[] Color, byte[] Alpha) Split(RawImage image)
     {
