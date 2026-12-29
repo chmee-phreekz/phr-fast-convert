@@ -82,6 +82,9 @@ Set-DisplayResolution -Width 1920 -Height 1080 -Force
 # Die App muss das Logo als Symbol tragen. Oben in der Mitte ist die Kachel orange.
 $color = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $App)).ToBitmap().GetPixel(16, 3)
 if ($color.R -ne 255 -or $color.G -ne 136 -or $color.B -ne 0) { throw "Falsches Symbol: $color" }
+$publisher = (Get-Item $App).VersionInfo
+if ($publisher.CompanyName -ne 'chmee-phreekz' -or $publisher.LegalCopyright -notmatch 'chmee-phreekz') { throw "Falscher Herausgeber: $publisher" }
+Write-Host "Ergebnis: Herausgeber $($publisher.CompanyName), $($publisher.LegalCopyright), Version $($publisher.ProductVersion)"
 
 $folder = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui"
 $source = Join-Path $folder.FullName 'Probe.mov'
