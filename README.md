@@ -12,7 +12,7 @@ Windows-App, die Videos, Audiodateien und Bilder per Drag & Drop mit sechs frei 
 2. Dateien oder einen Ordner auf das Quadrat ziehen. Bei einem Ordner zählen nur die Dateien direkt darin.
 
 Die neue Datei liegt im Ordner des Originals und heißt zum Beispiel `Interview_P1_202612282130.mp4`. Vorhandene Dateien werden nie überschrieben.
-Während des Konvertierens zeigt die App für jede Datei die geschätzte Restzeit und Gesamtzeit.
+Während des Konvertierens zeigt die App für jede Datei die geschätzte Restzeit und Gesamtzeit. Die drei kleinen Balken daneben zeigen, wofür die Rechenzeit pro Bild gerade draufgeht: **D** Decode (Original lesen), **C** Calculate (Denoise, Skalieren, Superscaling), **E** Encode (Zieldatei schreiben). Der höchste Balken ist die Stufe, die am meisten bremst. Die Werte sind eine Schätzung.
 
 ## Kommandozeile
 
@@ -61,7 +61,7 @@ Die Größen und Bitraten der Auswahllisten stehen in `%AppData%\phr-fast-conver
   - Big, Normal und Small nehmen die Bitrate der Größe, die dem Original am nächsten liegt. Ein Video mit 1920 × 1080 bekommt also die Werte von FHD, eines mit 640 × 360 die von HD. Hochformat zählt wie Querformat.
   - Superscaling hat hier keine Wirkung, weil nichts vergrößert wird.
   - Nicht quadratische Pixel werden trotzdem 1:1 umgerechnet. Videos mit ungerader Breite oder Höhe verlieren einen Pixel, weil H.264 gerade Werte braucht.
-- Bildrate: „Wie Original“ oder fest 23,976, 24, 25, 29,97, 30, 50, 59,94 oder 60. Das Ergebnis hat immer eine konstante Bildrate, auch wenn das Original eine variable hat. Bei Halbbildern (etwa 1080i50) ergibt „Wie Original“ 25 Bilder pro Sekunde, mit der Einstellung 50 bleibt die volle Bewegung erhalten.
+- Bildrate: „Wie Original“ oder fest 23,976, 24, 25, 29,97, 30, 50, 59,94 oder 60. Das Ergebnis hat immer eine konstante Bildrate, auch wenn das Original eine variable hat. Bei Halbbildern (etwa 1080i50) ergibt „Wie Original“ 25 Bilder pro Sekunde, mit der Einstellung 50 bleibt die volle Bewegung erhalten. Nennt eine Datei eine unglaubwürdige Bildrate (manche FLV behaupten 1000), misst die App sie an den Bildern der ersten Minute nach und rundet auf den nächsten üblichen Wert. Geht das nicht, gelten 25 Bilder pro Sekunde. Echte hohe Bildraten wie 120 bleiben erhalten.
 - Tonspuren: Passthrough lässt sie unverändert. AAC Stereo (160 kbit/s) normalisiert jede Spur auf einen Spitzenpegel von −3 dBFS. Tonformate, die nicht in MP4 passen, vor allem PCM, werden auch bei Passthrough zu AAC.
 - Bilder (PNG, JPEG, TIFF, WebP, BMP, GIF und weitere) folgen denselben Größenregeln und werden immer PNG. Transparenz, 16 Bit und das Farbprofil bleiben erhalten. Superscaling folgt dem Preset, Denoising gibt es bei Bildern nie. HEIC und AVIF gehen noch nicht. Ein animiertes GIF wird wie ein Video behandelt.
 - Reine Audiodateien und das Ziel „Nur Audio“ ergeben MP3 Stereo mit 192 kbit/s, normalisiert auf −3 dBFS. Bei mehreren Tonspuren zählt die erste.

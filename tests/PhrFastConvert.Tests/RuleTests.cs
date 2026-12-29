@@ -89,6 +89,43 @@ public class RuleTests
     }
 
     [Theory]
+    [InlineData("1000/1", 0.04, 200, "25/1")]        // FLV mit falscher Angabe
+    [InlineData("1000/1", 0.0333667, 200, "30000/1001")]
+    [InlineData("120/1", 0.0083, 200, "120/1")]      // echte hohe Bildrate
+    [InlineData("1000/1", 0, 0, "25/1")]             // nicht messbar
+    [InlineData("120/1", 0, 0, "120/1")]
+    public void Doubtful_frame_rate_is_measured(string reported, double step, int count, string expected)
+    {
+        var info = new MediaInfo(60, new(0, 320, 240, 1, false, false, "", "", FrameRate: reported) { RateIsDoubtful = true }, []);
+        // FLV kennt nur ganze Millisekunden.
+        var times = Enumerable.Range(0, count).Select(i => (Math.Round(i * step, 3)).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("N/A");
+        Assert.Equal(expected, info.WithMeasuredRate(times).Video!.FrameRate);
+    }
+
+    [Fact]
+    public void Source_is_summarised_for_the_progress_area()
+    {
+        var video = new VideoStream(0, 1920, 1080, 1, true, false, "", "", FrameRate: "30000/1001") { Codec = "h264" };
+        Assert.Equal(new("1080x1920", "29,97", "H.264", "2× PCM, AAC"),
+            SourceSummary.Of(new(1, video, [new(1, "pcm_s16le", 48000), new(2, "pcm_s24le", 48000), new(3, "aac", 48000)])));
+        Assert.Equal(SourceSummary.Unknown with { AudioCodec = "MP3" }, SourceSummary.Of(new(1, null, [new(0, "mp3", 44100)])));
+    }
+
+    [Fact]
+    public void Threads_are_assigned_to_decode_calculate_and_encode()
+    {
+        (string, double)[] threads = [("dmx0:mov", 1), ("dec0:0:h264", 1), ("av:h264:df0", 2), ("vf#0:0", 1), ("enc0:0:libx264", 2), ("", 1), ("", 1), ("", 10)];
+        Assert.Equal([4, 3, 12], StageMeter.Split(threads, StageMeter.Role.Both, 2));
+        Assert.Equal([4, 15, 0], StageMeter.Split(threads, StageMeter.Role.Decoder, 2));
+        Assert.Equal([0, 3, 16], StageMeter.Split(threads, StageMeter.Role.Encoder, 2));
+    }
+
+    [Theory]
+    [InlineData("[Parsed_bench_6 @ 0x7fee9c002180] [info] t:0.098035 avg:0.093386 max:0.098035 min:0.088738", 0.098035)]
+    [InlineData("[info]     encoder         : Lavf62.12.104", null)]
+    public void Denoise_time_on_the_gpu_is_read(string line, double? seconds) => Assert.Equal(seconds, StageMeter.BenchSeconds(line));
+
+    [Theory]
     [InlineData("2987/100", "30000/1001")]
     [InlineData("4950/100", "50/1")]
     [InlineData("43/1", "43/1")]
