@@ -6,6 +6,15 @@ namespace PhrFastConvert.Tests;
 public class RuleTests
 {
     [Theory]
+    [InlineData(0, "0 KB")]
+    [InlineData(300 * 1024, "300 KB")]
+    [InlineData(1023 * 1024, "1 MB")]
+    [InlineData(1536 * 1024, "1.5 MB")]
+    [InlineData(585L << 20, "585 MB")]
+    [InlineData(3500L << 20, "3.4 GB")]
+    public void File_sizes_are_short(long bytes, string text) => Assert.Equal(text, FileSize.Text(bytes));
+
+    [Theory]
     [InlineData(16.0 / 9, 1920, 1080)]
     [InlineData(2.39, 1920, 804)]      // breiter: Breite fest
     [InlineData(4.0 / 3, 1440, 1080)]  // schmaler: Höhe fest

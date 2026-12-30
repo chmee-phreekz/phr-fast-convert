@@ -30,7 +30,7 @@ function Choose($list, $entry) {
 }
 function Texts {
     $condition = [System.Windows.Automation.PropertyCondition]::new($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
-    # Texte aus Vorlagen, etwa auf den Quadraten, zeigt nur die ungefilterte Ansicht.
+    # Texte aus Vorlagen, etwa auf den Quadraten, zeigt nur die ungefilterte Ansicht. Sie enthält auch Ausgeblendetes.
     $request = [System.Windows.Automation.CacheRequest]::new()
     $request.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
     $request.Push()
@@ -72,6 +72,19 @@ function Drag-To($name, $path = $source) {
     Start-Sleep -Milliseconds 500
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
 }
+# Nur was wirklich zu sehen ist, dafür ohne die Texte auf den Quadraten.
+function Visible {
+    $condition = [System.Windows.Automation.PropertyCondition]::new($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    $window.FindAll('Descendants', $condition) | ForEach-Object { $_.Current.Name }
+}
+function Wait-Text($pattern, $seconds = 15) {
+    for ($i = 0; $i -lt $seconds * 5; $i++) {
+        if ($found = @((Visible) -match $pattern)) { return $found[0] }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "Text fehlt: $pattern"
+}
+function Height { $window.Current.BoundingRectangle.Height }
 function Set-Color($hex) {
     (Find 'Hex color').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($hex)
     Start-Sleep -Milliseconds 300
@@ -157,6 +170,15 @@ try {
     # Ohne Speichern verfällt eine Änderung.
     Click 'FHD small'; Choose 'Bitrate' 'Big  25 Mbit/s'; Click 'FHD small'
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Einstellungen nicht geschlossen' }
+    # Sie lässt sich kurz zurückholen.
+    Wait-Text '^Changes to P1 not saved$' | Out-Null
+    Photo '1-undo'
+    Click 'Undo'
+    $bitrate = (Find 'Bitrate' -type ComboBox).GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name
+    if ($bitrate -ne 'Big  25 Mbit/s') { throw "Undo brachte die Änderung nicht zurück: $bitrate" }
+    Click 'FHD small'
+    Start-Sleep 6
+    if ((Visible) -match 'not saved') { throw 'Der Hinweis bleibt stehen' }
     Click 'FHD small'
     Photo 'readme'
     if (!((Texts) -contains '8 Mbit/s AAC')) { throw 'Änderung galt ohne Speichern' }
@@ -174,6 +196,8 @@ try {
     Choose 'Denoising' 'Strong'
     Choose 'Superscale' 'On'
     Choose 'Superscale' 'Off'
+    $list = (Find 'Denoising' -type ComboBox).GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $list.Expand(); Start-Sleep 1; Photo '2-liste'; $list.Collapse(); Start-Sleep -Milliseconds 300
     Choose 'Sharpening' 'Medium'
     Choose 'Sharpening' 'Light'
     Set-Color 'f80'
@@ -193,18 +217,30 @@ try {
     Photo '3-fortschritt'
     for ($i = 0; $i -lt 960 -and !($output = Get-ChildItem $folder -Filter 'Interview_P1_*.mp4'); $i++) { Start-Sleep -Milliseconds 250 }
     if (!$output) { throw 'Keine Ausgabedatei' }
-    Start-Sleep 1
+    # Das Ergebnis bleibt stehen, bis man es schließt, und führt zur Datei.
+    Start-Sleep 5
+    Wait-Text '^1 file done$' | Out-Null
+    Wait-Text ' → ' | Out-Null
+    if (!((Visible) -contains $output[0].Name)) { throw 'Name der neuen Datei fehlt' }
     Photo '4-fertig'
+    Click "Show in folder: $($output[0].Name)"
+    for ($i = 0; $i -lt 100 -and !($explorer = $auto::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -eq 'CabinetWClass' } | Select-Object -First 1); $i++) { Start-Sleep -Milliseconds 200 }
+    if ("$($explorer.Current.Name)" -notmatch '^phr-ui') { throw "Ordner nicht geöffnet: $($explorer.Current.Name)" }
+    # Ob die Datei markiert ist, lässt sich hier nicht prüfen: Auf dem Testrechner markiert auch „explorer /select“ nichts.
+    Start-Sleep 2
+    Photo '4-ordner'
+    $explorer.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    Start-Sleep 1
+    Click 'Close'
     $stream = ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of csv=p=0 $output[0].FullName
     Write-Host "Ergebnis: $($output[0].Name) $stream"
     if ("$stream" -ne 'h264,3840,2160,50/1 aac,0/0') { throw "Unerwartet: $stream" }
 
-    Start-Sleep 5
-    if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
+    if ([Math]::Abs((Height) - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
     if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Strong' -or $saved[0].Superscale -or $saved[0].Sharpen -ne 'Light') { throw 'Preset nicht gespeichert' }
 
-    # Ein Ordner mit einer kaputten Datei und einem langen Namen: eine Zeile, der Fehler steht darunter.
+    # Ein Ordner mit einer kaputten Datei und einem langen Namen: der Fehler steht in der Liste.
     $several = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui-ordner"
     Set-Content "$several/a kaputt.mov" 'kein Video'
     # Das zweite Video ist HDR. Ohne 10 Bit rechnet die App es nach SDR um und zeigt das an.
@@ -220,11 +256,42 @@ try {
     if (!($shown -match '^No suitable GPU encoder')) { throw 'Kein Hinweis auf die CPU' }
     if (!($shown -contains 'HDR → SDR')) { throw 'Kein Hinweis auf die Umrechnung von HDR' }
     if (!($shown -contains '1280x720@25p')) { throw 'Echte Bildrate fehlt auf dem Knopf' }
+    if (!($shown -contains 'a kaputt.mov')) { throw 'Die fehlgeschlagene Datei fehlt in der Liste' }
     Photo '5-mehrere'
-    Find 'Close' -seconds 120 | Out-Null
-    if (!((Texts) -contains '1 of 2 files failed') -or !((Texts) -match '^a kaputt.mov: ')) { throw 'Fehler nicht angezeigt' }
+    Wait-Text '^1 done, 1 failed$' 120 | Out-Null
+    Start-Sleep 1
     Photo '6-fehler'
+    Click 'Try again: a kaputt.mov'
+    Wait-Text '^1 done, 1 failed$' 30 | Out-Null
     Click 'Close'
+
+    # Warteschlange: entfernen und zurückholen, Fortschritt neben den Einstellungen, Nachfrage beim Abbrechen.
+    $queue = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui-reihe"
+    Copy-Item $source "$queue/Drone.mov"
+    ffmpeg -v error -y -f lavfi -i sine=440:d=20 "$queue/Podcast.wav"
+    Drag-To 'UHD big'
+    Drag-To 'HD small' $queue.FullName
+    if (@((Visible) -eq 'Waiting').Count -ne 2) { throw 'Wartende Dateien fehlen' }
+    Wait-Text '^(8|9|[1-4]\d)%$' 90 | Out-Null
+    Photo '7-warteschlange'
+    Click 'Remove: Drone.mov'
+    if (@((Visible) -eq 'Waiting').Count -ne 1) { throw 'Datei nicht entfernt' }
+    Click 'Undo'
+    if (@((Visible) -eq 'Waiting').Count -ne 2) { throw 'Datei nicht zurückgeholt' }
+    Click 'FHD big'
+    Wait-Text '^Interview.mov, 2 waiting$' | Out-Null
+    Photo '7-nebenbei'
+    Click 'Back to the progress'
+    Click 'Cancel'
+    Wait-Text '^Stop Interview.mov and 2 waiting\?$' | Out-Null
+    Photo '7-nachfrage'
+    Click 'Keep going'
+    if ((Visible) -match '^Stop Interview') { throw 'Die Frage bleibt stehen' }
+    Click 'Cancel'
+    Click 'Stop'
+    for ($i = 0; $i -lt 50 -and [Math]::Abs((Height) - $closed) -gt 1; $i++) { Start-Sleep -Milliseconds 200 }
+    if ([Math]::Abs((Height) - $closed) -gt 1) { throw 'Nach dem Abbrechen ist noch etwas sichtbar' }
+    if (@(Get-ChildItem $folder -Filter 'Interview_P1_*.mp4').Count -ne 1) { throw 'Die halbe Datei wurde nicht gelöscht' }
 
     # Dasselbe Preset über die Kommandozeile, mit den eben in der App gespeicherten Einstellungen.
     & $App --list
@@ -242,5 +309,5 @@ try {
     $text = & cmd /c $batch
     if ("$text" -notmatch 'not found.*1$') { throw "Batch-Datei bekam: $text" }
 }
-catch { Photo 'fehler'; throw }
+catch { Photo 'fehler'; Write-Host "Zu sehen: $((Visible) -join ' | ')"; throw }
 finally { if (!$process.HasExited) { $process.Kill() } }
