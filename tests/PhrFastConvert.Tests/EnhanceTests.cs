@@ -72,7 +72,7 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
     {
         foreach (var (api, format) in new[] { ("Vulkan", vulkan), ("OpenCL", openCl) })
         {
-            var filter = DenoiseFilter.For(Denoise.Light, new(0, 640, 360, 1, false, false, "", "", PixelFormat: source), new(api, "0", ""))!.Filter;
+            var filter = DenoiseFilter.For(Denoise.Strong, new(0, 640, 360, 1, false, false, "", "", PixelFormat: source), new(api, "0", ""))!.Filter;
             Assert.Matches($@"format={format},hwupload,[^,]+,hwdownload,format={format}[,\]]", filter);
         }
     }
@@ -194,10 +194,9 @@ public sealed class EnhanceTests(ITestOutputHelper log) : IDisposable
         var plain = new Preset(Targets.Hd, Quality.Big, AudioMode.Passthrough);
         var off = Psnr(await _converter.ConvertAsync(noisy, 1, plain), reference);
         var fast = Psnr(await _converter.ConvertAsync(noisy, 4, plain with { Denoise = Denoise.Fast }), reference);
-        var light = Psnr(await _converter.ConvertAsync(noisy, 2, plain with { Denoise = Denoise.Light }), reference);
         var strong = Psnr(await _converter.ConvertAsync(noisy, 3, plain with { Denoise = Denoise.Strong }), reference);
-        log.WriteLine($"aus {off}, schnell {fast}, leicht {light}, stark {strong}");
-        Assert.True(fast > off + 0.5 && light > off + 1 && strong > light, "Entrauschen verbessert das Bild nicht");
+        log.WriteLine($"aus {off}, schnell {fast}, stark {strong}");
+        Assert.True(fast > off + 0.5 && strong > fast, "Entrauschen verbessert das Bild nicht");
     }
 
     private static double Psnr(string a, string b) => double.Parse(

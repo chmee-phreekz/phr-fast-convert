@@ -11,7 +11,7 @@ public sealed class PresetStore(string path, SizeConfig? config = null)
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
+        Converters = { new DenoiseConverter(), new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
     public static string DefaultPath => Path.Combine(
@@ -47,5 +47,19 @@ public sealed class PresetStore(string path, SizeConfig? config = null)
         var temp = path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(presets.ToArray(), Options));
         File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>Die Stufe „Light“ gab es bis v0.63. Gespeicherte Presets damit bekommen „Fast“, statt dass die ganze Datei unlesbar wird.</summary>
+    private sealed class DenoiseConverter : JsonConverter<Denoise>
+    {
+        public override Denoise Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            var name = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            if (string.Equals(name, "Light", StringComparison.OrdinalIgnoreCase)) return Denoise.Fast;
+            return Enum.GetValues<Denoise>().Select(d => (Denoise?)d).FirstOrDefault(d => string.Equals(d.ToString(), name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new JsonException();
+        }
+
+        public override void Write(Utf8JsonWriter writer, Denoise value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
     }
 }

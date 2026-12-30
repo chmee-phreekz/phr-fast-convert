@@ -31,7 +31,7 @@ When the app starts, it tests what the graphics card can do and shows the result
 | Label | Meaning | Used for |
 | --- | --- | --- |
 | `NVENC`, `AMF`, `QSV` | Video encoder of an NVIDIA, AMD or Intel graphics card | Encoder “GPU” |
-| `Vulkan` or `OpenCL` | Computing on the graphics card. Vulkan is preferred. | Denoising “Light” and “Strong” |
+| `Vulkan` or `OpenCL` | Computing on the graphics card. Vulkan is preferred. | Denoising “Strong” |
 | `DX12` | DirectX 12 for neural networks | Superscale |
 | `CPU only` | None of these work | |
 
@@ -41,7 +41,7 @@ What runs where:
 | --- | --- | --- |
 | Decoding | CPU (FFmpeg) | CPU (FFmpeg) |
 | Denoising Fast | CPU, algorithm hqdn3d | the same |
-| Denoising Light, Strong | graphics card, algorithm nlmeans | CPU, the same algorithm |
+| Denoising Strong | graphics card, algorithm nlmeans | CPU, the same algorithm |
 | Superscale | graphics card, neural network Real-ESRGAN | CPU, the same network |
 | Scaling, sharpening, HDR to SDR | CPU (FFmpeg) | CPU (FFmpeg) |
 | Encoding | graphics card, if the preset is set to “GPU” | CPU, x264 or x265 |
@@ -69,7 +69,7 @@ The new file is saved next to the original, for example `Interview_P1_2026122821
 | **Encoder** | CPU or GPU (NVIDIA NVENC, AMD AMF or Intel Quick Sync) |
 | **Color** | Color of the tile, from the picker or as a hex value |
 | **Audio** | AAC normalized or Passthrough. For Audio only: MP3 192, AAC 192 or Opus 160 kbit/s |
-| **Denoising** | Off, Fast, Light or Strong |
+| **Denoising** | Off, Fast or Strong |
 | **Superscale** | Off or On, very slow without a graphics card with DirectX 12 |
 | **Sharpening** | Off, Light or Medium |
 
@@ -87,7 +87,7 @@ With **Audio only**, the audio list offers the three formats and the video setti
 
 ![Progress of a running conversion](docs/progress.png)
 
-The upper row shows the position in the queue, the file name, resolution, frame rate, codecs and brightness range of the original, and the estimated total and remaining time. The preset in use glows.
+The upper row shows the position in the queue, the file name, resolution, frame rate, codecs and brightness range of the original, and the estimated total and remaining time. The preset in use glows, and the progress bar has its color.
 
 **Range** shows `SDR` or `HDR`. `HDR → SDR` means that the video is being converted because the codec of the preset cannot keep HDR.
 
@@ -243,8 +243,8 @@ These are rough guide values, measured with a few short clips. They depend heavi
 **Denoising, superscaling, sharpening**
 
 - All three are off by default and can be combined freely.
-- Denoising **Light** and **Strong** use the FFmpeg filter nlmeans, on the graphics card through Vulkan or OpenCL, otherwise much slower on the CPU.
-- Denoising **Fast** uses the FFmpeg filter hqdn3d on the CPU. It takes little time and suits light noise. Against heavy noise it does very little, use Strong there.
+- Denoising **Strong** is for heavy noise and also smooths fine detail. It uses the FFmpeg filter nlmeans, on the graphics card through Vulkan or OpenCL, otherwise much slower on the CPU.
+- Denoising **Fast** uses the FFmpeg filter hqdn3d on the CPU. It takes little time and suits light noise. Against heavy noise it does very little, use Strong there. Presets saved with the former level Light now use Fast.
 - Superscaling enlarges smaller videos and images with the neural network Real-ESRGAN. It uses a graphics card with DirectX 12, otherwise the much slower CPU.
 - Sharpening uses the FFmpeg filter cas, which sharpens edges without bright or dark fringes.
 

@@ -64,17 +64,22 @@ public partial class MainWindow : Window
     private void Preset_DragOver(object sender, DragEventArgs e)
     {
         var accepts = e.Data.GetDataPresent(DataFormats.FileDrop);
-        Item<SlotViewModel>(sender).IsDropTarget = accepts;
+        var slot = Item<SlotViewModel>(sender);
+        // Das Ereignis kommt laufend. Gezählt wird nur einmal.
+        if (accepts && !slot.IsDropTarget) _model.ShowDrop(slot, DropText(e.Data.GetData(DataFormats.FileDrop) as string[] ?? []));
         e.Effects = accepts ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
-    private void Preset_DragLeave(object sender, DragEventArgs e) => Item<SlotViewModel>(sender).IsDropTarget = false;
+    private void Preset_DragLeave(object sender, DragEventArgs e) => _model.ShowDrop(Item<SlotViewModel>(sender), "");
+
+    private static string DropText(string[] paths) =>
+        paths.Any(Directory.Exists) ? "Convert files" : paths.Length == 1 ? "Convert 1 file" : $"Convert {paths.Length} files";
 
     private void Preset_Drop(object sender, DragEventArgs e)
     {
         var slot = Item<SlotViewModel>(sender);
-        slot.IsDropTarget = false;
+        _model.ShowDrop(slot, "");
         e.Handled = true;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
             _model.Add(slot, paths.SelectMany(p => Directory.Exists(p) ? Directory.GetFiles(p) : [p]));

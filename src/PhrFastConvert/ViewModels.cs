@@ -32,7 +32,8 @@ public sealed class Option(object value, string label) : Observable
 /// <summary>Ein Quadrat. Es zeigt immer das gespeicherte Preset, und genau damit wird auch konvertiert.</summary>
 public sealed class SlotViewModel(int number, Preset preset) : Observable
 {
-    private bool _isOpen, _isDropTarget, _isBusy;
+    private bool _isOpen, _isBusy, _isPointed, _isDimmed;
+    private string _dropText = "";
     private Preset _preset = preset;
     private MediaInfo? _source;
 
@@ -41,8 +42,14 @@ public sealed class SlotViewModel(int number, Preset preset) : Observable
     public Preset Preset { get => _preset; set { _preset = value; Changed(); } }
 
     public bool IsOpen { get => _isOpen; set { _isOpen = value; Changed(); } }
-    public bool IsDropTarget { get => _isDropTarget; set { if (_isDropTarget != value) { _isDropTarget = value; Changed(); } } }
-    public bool IsHighlighted => _isOpen || _isDropTarget;
+    /// <summary>Steht unten im Quadrat, solange Dateien darüber sind, zum Beispiel „Convert 3 files“.</summary>
+    public string DropText { get => _dropText; set { if (_dropText != value) { _dropText = value; Changed(); } } }
+    public bool IsDropTarget => _dropText.Length > 0;
+    /// <summary>Dateien sind über einem anderen Quadrat.</summary>
+    public bool IsDimmed { get => _isDimmed; set { if (_isDimmed != value) { _isDimmed = value; Changed(nameof(IsDimmed)); } } }
+    public bool IsHighlighted => _isOpen || IsDropTarget;
+    /// <summary>Der untere Bereich gehört zu diesem Quadrat.</summary>
+    public bool IsPointed { get => _isPointed; set { if (_isPointed != value) { _isPointed = value; Changed(nameof(IsPointed)); } } }
     /// <summary>Mit diesem Preset wird gerade konvertiert.</summary>
     public bool IsBusy { get => _isBusy; set { if (_isBusy != value) { _isBusy = value; Changed(nameof(IsBusy)); } } }
     /// <summary>Die Datei, die gerade läuft. Sie ersetzt „orig“ auf dem Knopf durch echte Werte.</summary>
@@ -52,7 +59,9 @@ public sealed class SlotViewModel(int number, Preset preset) : Observable
         .Select(line => line.Replace("Denoise ", "Denoise\u00A0").Replace("Sharpen ", "Sharpen\u00A0").Replace("GPU ", "GPU\u00A0").Replace("x265 ", "x265\u00A0").Replace("-bit", "\u2011bit")).ToArray();
     public string TextColor => HexColor.TextOn(Preset.Color);
     /// <summary>Etwas heller als das Preset, damit auch dunkle Farben sichtbar leuchten.</summary>
-    public string GlowColor => HexColor.Lighten(Preset.Color, 0.3);
+    public string GlowColor => HexColor.Mix(Preset.Color, "#FFFFFF", 0.3);
+    /// <summary>Dunkler Streifen für die Angaben. Weiß ist darauf bei jeder Presetfarbe lesbar.</summary>
+    public string FootColor => HexColor.Mix(Preset.Color, "#141617", 0.84);
 }
 
 /// <summary>Die Einstellungen des geöffneten Quadrats. Sie gelten erst nach dem Speichern.</summary>
@@ -63,7 +72,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     private bool _hasUpscaler = true;
 
     public Preset Draft => _draft;
-    public string Heading => $"Name of {_label}";
+    public string Heading => $"Preset {_label}";
     public string Error { get => _error; set { _error = value; Changed(); } }
     public bool HasError => _error.Length > 0;
 
@@ -95,7 +104,7 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
     public IReadOnlyList<Option> Qualities { get; } = Enum.GetValues<Quality>().Select(q => new Option(q, q.ToString())).ToArray();
     public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalized"), new(AudioMode.Passthrough, "Passthrough")];
     public IReadOnlyList<Option> AudioFormats { get; } = Enum.GetValues<AudioFormat>().Select(f => new Option(f, Preset.Describe(f))).ToArray();
-    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Fast, "Fast"), new(Denoise.Light, "Light"), new(Denoise.Strong, "Strong")];
+    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Fast, "Fast"), new(Denoise.Strong, "Strong")];
     public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Off"), new(true, "On")];
     public string SuperscaleInfo => _hasUpscaler
         ? "Enlarges smaller videos and images with Real-ESRGAN on the graphics card."
@@ -263,6 +272,7 @@ public sealed class MainViewModel : Observable
     public bool IsRunning => _cancel is not null;
     public bool ShowSettings => Open is not null;
     public bool ShowProgress => Open is null && Jobs.Count > 0;
+    public bool ShowHint => Open is null && Jobs.Count == 0;
     private const string EncodeName = "Encode: writing the new file";
 
     /// <summary>Wofür die Rechenzeit pro Bild gerade draufgeht.</summary>
@@ -317,6 +327,9 @@ public sealed class MainViewModel : Observable
     public SourceSummary Original => Shown?.Original ?? SourceSummary.Unknown;
     public string Times => Current?.Times ?? TimeEstimate.Text(_total.Elapsed);
     public double Progress => Current?.Progress ?? 1;
+    /// <summary>Farbe des Presets. Ist sie so grau wie der Balken selbst, steht dort Blau.</summary>
+    public string ProgressColor => (Current ?? Jobs.LastOrDefault())?.Preset.Color is { } color
+        && HexColor.UnderWhiteText(color) is var dark && !HexColor.IsClose(dark, "#454A4C") ? dark : "#3F6F82";
     public string Percent => Current is { Progress: <= 0 } ? "Preparing" : IsRunning ? $"{(int)(Progress * 100)}%" : "Done";
 
     /// <summary>Fehlgeschlagene Dateien mit Grund, sie stehen unter dem Balken.</summary>
@@ -336,7 +349,20 @@ public sealed class MainViewModel : Observable
             Open.IsOpen = true;
             Editor.Load(Open);
         }
+        Point();
         Changed();
+    }
+
+    /// <summary>Der Pfeil zeigt auf das Quadrat, dessen Einstellungen oder Fortschritt unten stehen.</summary>
+    private void Point()
+    {
+        foreach (var slot in Slots) slot.IsPointed = Open is null ? slot.IsBusy : slot == Open;
+    }
+
+    /// <summary>Zeigt, was beim Loslassen passiert. Ohne Text ist nichts mehr über einem Quadrat.</summary>
+    public void ShowDrop(SlotViewModel target, string text)
+    {
+        foreach (var slot in Slots) (slot.DropText, slot.IsDimmed) = (slot == target ? text : "", slot != target && text.Length > 0);
     }
 
     public void SaveSettings()
@@ -398,6 +424,7 @@ public sealed class MainViewModel : Observable
                 ShowShares(null);
                 ShowEncoder("");
                 foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (slot.Number == job.Slot, null);
+                Point();
                 Changed();
                 try
                 {
@@ -414,7 +441,7 @@ public sealed class MainViewModel : Observable
             }
         }
         catch (OperationCanceledException) { }
-        finally { _cancel = null; _clock.Stop(); _total.Stop(); foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (false, null); }
+        finally { _cancel = null; _clock.Stop(); _total.Stop(); foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (false, null); Point(); }
 
         Changed();
         if (!cancel.IsCancellationRequested && Jobs.All(j => j.State == JobState.Done)) _ = HideLaterAsync(Jobs.ToArray());
