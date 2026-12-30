@@ -14,13 +14,12 @@ public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string
         if (level == Denoise.Fast)
             return new([], video.Interlaced ? "il=l=d:c=d,hqdn3d=4,il=l=i:c=i" : "hqdn3d=4");
         const string size = "p=7:r=11";
-        var light = level == Denoise.Light;
         var filter = gpu?.Api switch
         {
-            "Vulkan" => OnGpu($"nlmeans_vulkan=s={(light ? 4 : 8)}:{size}", Format(video)),
-            // nlmeans_opencl wirkt bei gleichem Wert etwas stärker. 3 und 6 kommen dem CPU-Filter mit 4 und 8 am nächsten.
-            "OpenCL" => KeepDepth(OnGpu($"nlmeans_opencl=s={(light ? 3 : 6)}:{size}", Format(video, deep: false, no422: true)), video),
-            _ => KeepDepth($"nlmeans=s={(light ? 4 : 8)}:{size}", video),
+            "Vulkan" => OnGpu($"nlmeans_vulkan=s=8:{size}", Format(video)),
+            // nlmeans_opencl wirkt bei gleichem Wert etwas stärker. 6 kommt dem CPU-Filter mit 8 am nächsten.
+            "OpenCL" => KeepDepth(OnGpu($"nlmeans_opencl=s=6:{size}", Format(video, deep: false, no422: true)), video),
+            _ => KeepDepth($"nlmeans=s=8:{size}", video),
         };
         if (video.Interlaced)
         {
@@ -62,7 +61,7 @@ public sealed record DenoiseFilter(IReadOnlyList<string> GlobalArguments, string
         var lists = await Task.WhenAll(ListAsync("Vulkan"), ListAsync("OpenCL"));
         foreach (var device in GpuDevice.Rank(lists[0], lists[1]))
         {
-            var filter = For(Denoise.Light, new(0, 320, 240, 1, false, false, "", ""), device)!;
+            var filter = For(Denoise.Strong, new(0, 320, 240, 1, false, false, "", ""), device)!;
             var (ok, _) = await ProbeAsync(ffmpeg, [.. filter.GlobalArguments, "-f", "lavfi", "-i", "testsrc2=s=320x240",
                 "-vf", filter.Filter, "-frames:v", "1", "-f", "null", "-"], cancel);
             if (ok) return device;
