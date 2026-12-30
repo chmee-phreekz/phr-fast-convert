@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using PhrFastConvert.Core;
 
@@ -21,9 +22,11 @@ public abstract class Observable : INotifyPropertyChanged
 }
 
 /// <summary>Eintrag einer Auswahlliste. Der Text kann sich ändern, etwa die Bitrate mit der Auflösung.</summary>
-public sealed class Option(object value, string label) : Observable
+/// <param name="hint">Steht nur in der aufgeklappten Liste: was der Eintrag kostet oder bringt.</param>
+public sealed class Option(object value, string label, string hint = "") : Observable
 {
     private string _label = label;
+    public string Hint => hint;
     public object Value => value;
     public string Label { get => _label; set { if (_label != value) { _label = value; Changed(nameof(Label)); } } }
     public override string ToString() => _label;
@@ -85,6 +88,14 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
         Refresh();
     }
 
+    /// <summary>Holt Änderungen zurück, die beim Schließen nicht gespeichert waren.</summary>
+    public void Restore(Preset draft)
+    {
+        _draft = draft;
+        _hexText = draft.Color;
+        Refresh();
+    }
+
     /// <summary>Ohne passende Grafikkarte rechnet die CPU. Das steht dann schon in der Auswahl.</summary>
     public void Apply(Hardware hardware)
     {
@@ -95,24 +106,29 @@ public sealed class EditorViewModel(SizeConfig config) : Observable
 
     public IReadOnlyList<Option> TargetList { get; } =
     [
-        new(Targets.Original, "Original"),
+        new(Targets.Original, "Original", "keeps the size"),
         .. config.Sizes.Select(s => new Option(s.Name, $"{s.Name}  {s.Width} × {s.Height}")),
         new(Targets.AudioOnly, "Audio only"),
     ];
 
     public IReadOnlyList<Option> Rates { get; } = Enum.GetValues<FrameRate>().Select(r => new Option(r, FrameRates.Name(r))).ToArray();
     public IReadOnlyList<Option> Qualities { get; } = Enum.GetValues<Quality>().Select(q => new Option(q, q.ToString())).ToArray();
-    public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalized"), new(AudioMode.Passthrough, "Passthrough")];
+    public IReadOnlyList<Option> AudioModes { get; } = [new(AudioMode.Aac, "AAC, normalized"), new(AudioMode.Passthrough, "Passthrough", "unchanged, only PCM becomes AAC")];
     public IReadOnlyList<Option> AudioFormats { get; } = Enum.GetValues<AudioFormat>().Select(f => new Option(f, Preset.Describe(f))).ToArray();
-    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Fast, "Fast"), new(Denoise.Strong, "Strong")];
-    public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Off"), new(true, "On")];
+    public IReadOnlyList<Option> DenoiseLevels { get; } = [new(Denoise.Off, "Off"), new(Denoise.Fast, "Fast", "for light noise"), new(Denoise.Strong, "Strong", "much cleaner, much slower")];
+    public IReadOnlyList<Option> SuperscaleModes { get; } = [new(false, "Off"), new(true, "On", "more detail when enlarging, slower")];
     public string SuperscaleInfo => _hasUpscaler
         ? "Enlarges smaller videos and images with Real-ESRGAN on the graphics card."
         : "Enlarges smaller videos and images with Real-ESRGAN. No graphics card with DirectX 12 was found, so the CPU does it. That takes very long for videos.";
 
     public IReadOnlyList<Option> SharpenLevels { get; } = [new(Sharpen.Off, "Off"), new(Sharpen.Light, "Light"), new(Sharpen.Medium, "Medium")];
-    public IReadOnlyList<Option> Codecs { get; } = Enum.GetValues<VideoCodec>().Select(c => new Option(c, Preset.Describe(c))).ToArray();
-    public IReadOnlyList<Option> Encoders { get; } = [new(VideoEncoder.Cpu, "CPU"), new(VideoEncoder.Gpu, "GPU")];
+    public IReadOnlyList<Option> Codecs { get; } = Enum.GetValues<VideoCodec>().Select(c => new Option(c, Preset.Describe(c), c switch
+    {
+        VideoCodec.X265 => "better picture, slower",
+        VideoCodec.X265TenBit => "keeps HDR, slower",
+        _ => "plays everywhere",
+    })).ToArray();
+    public IReadOnlyList<Option> Encoders { get; } = [new(VideoEncoder.Cpu, "CPU", "best quality"), new(VideoEncoder.Gpu, "GPU", "usually faster")];
 
     public string Name { get => _draft.Name; set => Set(_draft with { Name = value }); }
     public bool HasNoName => _draft.Name.Length == 0;
@@ -183,27 +199,52 @@ public sealed class JobViewModel(string source, int slot, Preset preset) : Obser
 {
     public string Source => source;
     public int Slot => slot;
-    public Preset Preset => preset;
-    public string FileName { get; private set; } = Path.GetFileName(source);
+    public Preset Preset { get; private set; } = preset;
+    /// <summary>Name der Quelle, nach dem Ende der Name der neuen Datei.</summary>
+    public string FileName => Path.GetFileName(Output ?? source);
+    /// <summary>Pfad der fertigen Datei.</summary>
+    public string? Output { get; private set; }
     public JobState State { get; private set; }
     public double Progress { get; private set; }
-    private string _error = "";
     private readonly Stopwatch _time = new();
-    private readonly TimeEstimate _estimate = new();
+    private TimeEstimate _estimate = new();
 
     /// <summary>Gesamtzeit und Restzeit.</summary>
     public string Times => _estimate.Times(_time.Elapsed) is { Length: > 0 } times ? times : "–";
+    public string Remaining => _estimate.Remaining(_time.Elapsed) is { } left ? $"{TimeEstimate.Text(left)} left" : "";
+    public TimeSpan Elapsed => _time.Elapsed;
     /// <summary>Auflösung, Bildrate und Codecs der Quelle.</summary>
     public SourceSummary Original { get; private set; } = SourceSummary.Unknown;
-    public string Failure => $"{Path.GetFileName(source)}: {_error}";
 
-    public void Start() { State = JobState.Running; _time.Start(); Changed(); }
+    /// <summary>Die laufende Datei steht oben im Fortschritt, alle anderen in der Liste.</summary>
+    public bool IsListed => State != JobState.Running;
+    public string SlotLabel => $"P{slot}";
+    public string SlotColor => HexColor.UnderWhiteText(Preset.Color);
+    /// <summary>Rechts in der Zeile: Wartet, Größe vorher und nachher oder der Fehler.</summary>
+    public string Status { get; private set; } = "Waiting";
+    public string Action => State switch { JobState.Done => "Show in folder", JobState.Failed => "Try again", _ => "Remove" };
+    public string ActionName => $"{Action}: {FileName}";
+
+    public void Start() { State = JobState.Running; _time.Restart(); Changed(); }
     /// <summary>Lässt die Restzeit auch zwischen zwei Fortschrittsmeldungen weiterlaufen.</summary>
     public void Tick() { if (State == JobState.Running) Changed(nameof(Times)); }
-    public void Describe(MediaInfo info) { Original = SourceSummary.Of(info, preset); Changed(); }
+    public void Describe(MediaInfo info) { Original = SourceSummary.Of(info, Preset); Changed(); }
     public void Report(double progress) { if (State == JobState.Running) { _estimate.Report(progress, _time.Elapsed); Progress = progress; Changed(); } }
-    public void Finish(string output) { State = JobState.Done; _time.Stop(); Progress = 1; FileName = Path.GetFileName(output); Changed(); }
-    public void Fail(string error) { State = JobState.Failed; Progress = 0; _error = error; Changed(); }
+    public void Finish(string output) { State = JobState.Done; _time.Stop(); Progress = 1; Output = output; Status = Sizes(source, output); Changed(); }
+    public void Fail(string error) { State = JobState.Failed; _time.Stop(); Progress = 0; Status = error.Replace($"file:{source}: ", ""); Changed(); }
+
+    /// <summary>Stellt die Datei noch einmal an, mit dem Preset, wie es jetzt eingestellt ist.</summary>
+    public void Retry(Preset current)
+    {
+        (State, Preset, Status, _estimate, Original) = (JobState.Waiting, current, "Waiting", new(), SourceSummary.Unknown);
+        Changed();
+    }
+
+    private static string Sizes(string before, string after)
+    {
+        try { return $"{FileSize.Text(new FileInfo(before).Length)} → {FileSize.Text(new FileInfo(after).Length)}"; }
+        catch (IOException) { return "Done"; } // zum Beispiel, wenn das Laufwerk inzwischen getrennt ist
+    }
 }
 
 /// <summary>Einer der drei kleinen Balken neben dem Fortschritt.</summary>
@@ -221,7 +262,10 @@ public sealed class StageBar(string letter, string name, string color) : Observa
 
 public sealed class MainViewModel : Observable
 {
-    private static readonly TimeSpan HideDelay = TimeSpan.FromSeconds(3);
+    /// <summary>So lange lässt sich etwas zurückholen.</summary>
+    private static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(5);
+    /// <summary>Ab dieser Laufzeit fragt „Cancel“ nach.</summary>
+    private static readonly TimeSpan WorthAsking = TimeSpan.FromSeconds(10);
 
     private readonly PresetStore _store;
     private readonly Converter? _converter;
@@ -230,6 +274,8 @@ public sealed class MainViewModel : Observable
     private readonly Stopwatch _total = new();
     private StageMeter _meter = new();
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
+    private readonly DispatcherTimer _undoTimer = new() { Interval = UndoTime };
+    private Action? _undo;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public MainViewModel(SizeConfig config, PresetStore store, Converter? converter)
@@ -239,6 +285,7 @@ public sealed class MainViewModel : Observable
         ConfigError = config.Error;
         _converter = converter;
         Slots = store.Load().Select((p, i) => new SlotViewModel(i + 1, p)).ToArray();
+        _undoTimer.Tick += (_, _) => HideUndo();
         _clock.Tick += async (_, _) =>
         {
             foreach (var job in Jobs) job.Tick();
@@ -271,7 +318,10 @@ public sealed class MainViewModel : Observable
     public SlotViewModel? Open { get; private set; }
     public bool IsRunning => _cancel is not null;
     public bool ShowSettings => Open is not null;
-    public bool ShowProgress => Open is null && Jobs.Count > 0;
+    public bool ShowJobs => Open is null && Jobs.Count > 0;
+    public bool ShowResult => !IsRunning;
+    /// <summary>Außer der laufenden Datei gibt es weitere.</summary>
+    public bool HasList => Jobs.Any(j => j.IsListed);
     public bool ShowHint => Open is null && Jobs.Count == 0;
     private const string EncodeName = "Encode: writing the new file";
 
@@ -307,41 +357,132 @@ public sealed class MainViewModel : Observable
     public string Notice { get; private set; } = "";
     public bool HasNotice => IsRunning && Notice.Length > 0;
 
-    public string StopLabel => IsRunning ? "Cancel" : "Close";
-
     /// <summary>Die Datei, die gerade läuft, sonst null.</summary>
     private JobViewModel? Current => IsRunning ? Jobs.FirstOrDefault(j => j.State == JobState.Running) : null;
 
-    // Nach dem Ende bleiben die Angaben einer einzelnen Datei stehen, bei mehreren Dateien steht dort nur das Ergebnis.
-    private JobViewModel? Shown => Current ?? (Jobs.Count == 1 ? Jobs[0] : null);
-    public string Position => Shown is { } job ? $"{Jobs.IndexOf(job) + 1}/{Jobs.Count}" : $"{Jobs.Count}/{Jobs.Count}";
-    public string Title
+    private int Waiting => Jobs.Count(j => j.State == JobState.Waiting);
+    public string Position => Current is { } job ? $"{Jobs.IndexOf(job) + 1}/{Jobs.Count}" : "";
+    public string Title => Current?.FileName ?? "";
+    /// <summary>Kurzfassung neben den Einstellungen, zum Beispiel „Interview.mov, 3 waiting“.</summary>
+    public string RunningText => Waiting > 0 ? $"{Title}, {Waiting} waiting" : Title;
+    public string Remaining => Current?.Remaining ?? "";
+    public SourceSummary Original => Current?.Original ?? SourceSummary.Unknown;
+    public string Times => Current?.Times ?? "";
+    public double Progress => Current?.Progress ?? 0;
+    /// <summary>Farbe des Presets. Ist sie so grau wie der Balken selbst, steht dort Blau.</summary>
+    public string ProgressColor => Current?.Preset.Color is { } color
+        && HexColor.UnderWhiteText(color) is var dark && !HexColor.IsClose(dark, "#454A4C") ? dark : "#3F6F82";
+    public string Percent => Progress <= 0 ? "Preparing" : $"{(int)(Progress * 100)}%";
+
+    /// <summary>Überschrift nach dem Ende, zum Beispiel „3 files done“ oder „3 done, 1 failed“.</summary>
+    public string Result
     {
         get
         {
-            if (Current is { } job) return job.FileName;
-            if (Failures.Count > 0) return Jobs.Count == 1 ? "File failed" : $"{Failures.Count} of {Jobs.Count} files failed";
-            return Jobs.Count == 1 ? Jobs[0].FileName : $"{Jobs.Count} files done";
+            int done = Jobs.Count(j => j.State == JobState.Done), failed = Jobs.Count(j => j.State == JobState.Failed);
+            return failed == 0 ? $"{Files(done)} done" : done == 0 ? $"{Files(failed)} failed" : $"{done} done, {failed} failed";
         }
     }
-    public SourceSummary Original => Shown?.Original ?? SourceSummary.Unknown;
-    public string Times => Current?.Times ?? TimeEstimate.Text(_total.Elapsed);
-    public double Progress => Current?.Progress ?? 1;
-    /// <summary>Farbe des Presets. Ist sie so grau wie der Balken selbst, steht dort Blau.</summary>
-    public string ProgressColor => (Current ?? Jobs.LastOrDefault())?.Preset.Color is { } color
-        && HexColor.UnderWhiteText(color) is var dark && !HexColor.IsClose(dark, "#454A4C") ? dark : "#3F6F82";
-    public string Percent => Current is { Progress: <= 0 } ? "Preparing" : IsRunning ? $"{(int)(Progress * 100)}%" : "Done";
+    public string ResultTime => $"in {TimeEstimate.Text(_total.Elapsed)}";
+    private static string Files(int count) => count == 1 ? "1 file" : $"{count} files";
 
-    /// <summary>Fehlgeschlagene Dateien mit Grund, sie stehen unter dem Balken.</summary>
-    public IReadOnlyList<string> Failures => Jobs.Where(j => j.State == JobState.Failed).Select(j => j.Failure).ToArray();
-    public bool HasFailures => Failures.Count > 0;
+    /// <summary>Fortschritt am Symbol in der Taskleiste. Rot bleibt es, bis die Fehler gesehen und geschlossen sind.</summary>
+    public TaskbarItemProgressState TaskbarState => IsRunning ? Progress <= 0 ? TaskbarItemProgressState.Indeterminate : TaskbarItemProgressState.Normal
+        : Jobs.Any(j => j.State == JobState.Failed) ? TaskbarItemProgressState.Error : TaskbarItemProgressState.None;
+    public double TaskbarProgress => IsRunning ? Progress : 1;
 
-    private void Job_Changed(object? sender, PropertyChangedEventArgs e) => Changed(nameof(Original), nameof(Times), nameof(Progress), nameof(Percent));
+    /// <summary>Statt des Balkens steht die Frage, ob wirklich abgebrochen werden soll.</summary>
+    public bool IsAsking { get; private set; }
+    public bool IsNotAsking => !IsAsking;
+    public string Question => $"Stop {Title}{(Waiting > 0 ? $" and {Waiting} waiting" : "")}?";
 
-    /// <summary>Öffnet oder schließt die Einstellungen. Nicht gespeicherte Änderungen verfallen.</summary>
+    /// <summary>„Cancel“: hört sofort auf, wenn kaum etwas verloren geht, sonst kommt erst die Frage.</summary>
+    public async Task CancelAsync()
+    {
+        if (Waiting == 0 && Current is { } job && job.Elapsed < WorthAsking) await StopAsync();
+        else if (IsRunning) Ask(true);
+    }
+
+    public void KeepGoing() => Ask(false);
+
+    private void Ask(bool asking)
+    {
+        IsAsking = asking;
+        Changed(nameof(IsAsking), nameof(IsNotAsking), nameof(Question));
+    }
+
+    private void Job_Changed(object? sender, PropertyChangedEventArgs e) =>
+        Changed(nameof(Original), nameof(Times), nameof(Remaining), nameof(Progress), nameof(Percent), nameof(TaskbarState), nameof(TaskbarProgress));
+
+    /// <summary>Was sich gerade noch zurückholen lässt, zum Beispiel „Drone.mp4 removed“.</summary>
+    public string UndoText { get; private set; } = "";
+    public bool HasUndo => _undo is not null;
+
+    private void OfferUndo(string text, Action undo)
+    {
+        (UndoText, _undo) = (text, undo);
+        _undoTimer.Stop();
+        _undoTimer.Start();
+        Changed(nameof(UndoText), nameof(HasUndo));
+    }
+
+    private void HideUndo()
+    {
+        _undoTimer.Stop();
+        _undo = null;
+        Changed(nameof(HasUndo));
+    }
+
+    public void Undo()
+    {
+        var undo = _undo;
+        HideUndo();
+        undo?.Invoke();
+    }
+
+    /// <summary>Nimmt eine wartende Datei aus der Liste.</summary>
+    public void Remove(JobViewModel job)
+    {
+        if (job.State != JobState.Waiting) return;
+        var index = Jobs.IndexOf(job);
+        Jobs.RemoveAt(index);
+        Changed();
+        OfferUndo($"{job.FileName} removed", () =>
+        {
+            Jobs.Insert(Math.Min(index, Jobs.Count), job);
+            Run();
+        });
+    }
+
+    public void Retry(JobViewModel job)
+    {
+        if (job.State != JobState.Failed) return;
+        job.Retry(Slots[job.Slot - 1].Preset);
+        Run();
+    }
+
+    /// <summary>Schließt das Ergebnis.</summary>
+    public void CloseResult()
+    {
+        if (IsRunning) return;
+        Jobs.Clear();
+        Changed();
+    }
+
+    /// <summary>Öffnet oder schließt die Einstellungen. Nicht gespeicherte Änderungen verfallen, lassen sich aber kurz zurückholen.</summary>
     public void Toggle(SlotViewModel slot)
     {
         var next = Open == slot ? null : slot;
+        if (Open is { } left && Editor.Draft != left.Preset)
+        {
+            var draft = Editor.Draft;
+            OfferUndo($"Changes to {left.Label} not saved", () =>
+            {
+                if (Open != left) Toggle(left);
+                Editor.Restore(draft);
+            });
+        }
+        if (next is not null) Ask(false);
         if (Open is not null) Open.IsOpen = false;
         Open = next;
         if (Open is not null)
@@ -381,7 +522,7 @@ public sealed class MainViewModel : Observable
         CloseSettings();
     }
 
-    private void CloseSettings()
+    public void CloseSettings()
     {
         if (Open is not null) Toggle(Open);
     }
@@ -396,17 +537,23 @@ public sealed class MainViewModel : Observable
             Jobs.Add(job);
         }
         CloseSettings();
-        if (!IsRunning && Jobs.Count > 0) _work = RunAsync();
+        Ask(false);
+        Run();
+    }
+
+    private void Run()
+    {
+        if (!IsRunning && Jobs.Any(j => j.State == JobState.Waiting)) _work = RunAsync();
         Changed();
     }
 
-    /// <summary>Bricht ab, wartet auf das Aufräumen und blendet den Fortschritt aus.</summary>
+    /// <summary>Bricht ab und wartet auf das Aufräumen. Was schon fertig oder fehlgeschlagen ist, bleibt in der Liste.</summary>
     public async Task StopAsync()
     {
         _cancel?.Cancel();
         await _work;
         if (IsRunning) return;
-        Jobs.Clear();
+        foreach (var job in Jobs.Where(j => j.State is JobState.Waiting or JobState.Running).ToArray()) Jobs.Remove(job);
         Changed();
     }
 
@@ -441,17 +588,8 @@ public sealed class MainViewModel : Observable
             }
         }
         catch (OperationCanceledException) { }
-        finally { _cancel = null; _clock.Stop(); _total.Stop(); foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (false, null); Point(); }
+        finally { _cancel = null; IsAsking = false; _clock.Stop(); _total.Stop(); foreach (var slot in Slots) (slot.IsBusy, slot.Source) = (false, null); Point(); }
 
-        Changed();
-        if (!cancel.IsCancellationRequested && Jobs.All(j => j.State == JobState.Done)) _ = HideLaterAsync(Jobs.ToArray());
-    }
-
-    private async Task HideLaterAsync(JobViewModel[] finished)
-    {
-        await Task.Delay(HideDelay);
-        if (IsRunning || !Jobs.SequenceEqual(finished)) return;
-        Jobs.Clear();
         Changed();
     }
 }

@@ -52,7 +52,7 @@ If the computer has two graphics cards, as many laptops do, the app uses the mor
 
 ## Quick start
 
-1. Click a preset, choose its settings and click **Save preset**. Click the preset again to close the settings without saving.
+1. Click a preset, choose its settings and click **Save preset**. Click the preset again to close the settings without saving. If you had changed something, **Undo** brings it back for a few seconds.
 2. Drop one or more files, or a folder, on the preset. For a folder, only the files directly inside it are converted.
 
 The new file is saved next to the original, for example `Interview_P1_202612282130.mp4`: name, preset number, date and time. Existing files are never overwritten.
@@ -97,7 +97,11 @@ The three small bars show where the time per frame goes. The highest bar is what
 - **C** Calculate: denoising, superscaling, scaling, sharpening
 - **E** Encode: writing the new file
 
-You can drop more files at any time, they are added to the queue. **Cancel** stops the whole queue and removes the unfinished file.
+You can drop more files at any time, they are added to the queue. The list below the progress shows all of them, and **Remove** takes out a waiting one. If you open a preset meanwhile, a line below its settings keeps showing the progress. So does the icon in the taskbar.
+
+**Cancel** stops the whole queue and removes the unfinished file. It asks first if more than a few seconds of work would be lost.
+
+When everything is done, the list stays until you close it. **Show in folder** opens the folder with the new file selected, **Try again** repeats a failed file with the current settings of its preset.
 
 ## Command line
 

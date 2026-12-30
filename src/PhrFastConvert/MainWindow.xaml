@@ -5,13 +5,46 @@
         Title="{Binding WindowTitle}" Width="1056" SizeToContent="Height" ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Ground}" Foreground="{StaticResource Text}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" UseLayoutRounding="True">
+    <Window.TaskbarItemInfo>
+        <TaskbarItemInfo ProgressState="{Binding TaskbarState}" ProgressValue="{Binding TaskbarProgress}" />
+    </Window.TaskbarItemInfo>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Show" />
+        <!-- Fortschritt in der Farbe des Presets. Tag ist die Rundung der Ecken. -->
+        <Style x:Key="Bar" TargetType="ProgressBar">
+            <Setter Property="Maximum" Value="1" />
+            <Setter Property="Value" Value="{Binding Progress, Mode=OneWay}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" Background="{StaticResource Tile}" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <Border x:Name="PART_Indicator" Background="{Binding ProgressColor}" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Left" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Undo" TargetType="Button" BasedOn="{StaticResource Quiet}">
+            <Setter Property="Foreground" Value="#1C1E1F" />
+            <Setter Property="Background" Value="#D9DEDF" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="16" Padding="14,0">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#C6CCCE" /></Trigger></Style.Triggers>
+        </Style>
         <ItemsPanelTemplate x:Key="OneRow">
             <UniformGrid Rows="1" />
         </ItemsPanelTemplate>
     </Window.Resources>
 
+    <Grid>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel>
         <Border Background="#5A3A12" Padding="24,10" Visibility="{Binding HasConfigError, Converter={StaticResource Show}}" ToolTip="{Binding ConfigPath}">
@@ -44,9 +77,17 @@
         </ItemsControl>
 
         <TextBlock Text="Drop files on a preset to convert them. Click a preset to change it." FontSize="14" Foreground="#C3C8CA" HorizontalAlignment="Center"
-                   Margin="24,-2,24,22" Visibility="{Binding ShowHint, Converter={StaticResource Show}}" />
+                   Margin="24,-2,24,22" Visibility="{Binding ShowHint, Converter={StaticResource Show}}">
+            <TextBlock.Style>
+                <!-- Der Hinweis mit „Undo“ steht an derselben Stelle. -->
+                <Style TargetType="TextBlock">
+                    <Style.Triggers><DataTrigger Binding="{Binding HasUndo}" Value="True"><Setter Property="Opacity" Value="0" /></DataTrigger></Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
 
         <Border Background="{StaticResource Panel}" Padding="24,16,24,20" Visibility="{Binding ShowSettings, Converter={StaticResource Show}}">
+            <StackPanel>
             <StackPanel DataContext="{Binding Editor}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -195,10 +236,22 @@
                 </Grid>
                 <TextBlock Text="{Binding Error}" Foreground="#FF8A80" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding HasError, Converter={StaticResource Show}}" />
             </StackPanel>
+            <!-- Was nebenbei konvertiert wird. Ein Klick führt zurück zum Fortschritt. -->
+            <Button Style="{StaticResource Quiet}" Click="BackToProgress_Click" HorizontalContentAlignment="Stretch" Margin="-10,14,-10,-8" ToolTip="Back to the progress"
+                    AutomationProperties.Name="Back to the progress" Visibility="{Binding IsRunning, Converter={StaticResource Show}}">
+                <DockPanel>
+                    <Path DockPanel.Dock="Right" Data="M0,5 L5,0 L10,5" Stroke="{StaticResource SoftText}" StrokeThickness="1.6" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Remaining}" FontWeight="Normal" Width="90" TextAlignment="Right" VerticalAlignment="Center" />
+                    <ProgressBar DockPanel.Dock="Right" Style="{StaticResource Bar}" Tag="4" Width="260" Height="8" Margin="16,0,0,0" />
+                    <TextBlock Text="{Binding RunningText}" FontWeight="Normal" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+            </Button>
+            </StackPanel>
         </Border>
 
-        <Border Background="{StaticResource Panel}" Padding="24,16,24,20" Visibility="{Binding ShowProgress, Converter={StaticResource Show}}">
+        <Border Background="{StaticResource Panel}" Padding="24,16,24,20" Visibility="{Binding ShowJobs, Converter={StaticResource Show}}">
             <StackPanel>
+                <StackPanel Visibility="{Binding IsRunning, Converter={StaticResource Show}}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="56" />
@@ -250,12 +303,18 @@
                         <Border Style="{StaticResource Value}"><TextBlock Text="{Binding Times}" ToolTip="{Binding Times}" /></Border>
                     </StackPanel>
                 </Grid>
-                <DockPanel Margin="0,8,0,0" MinHeight="54">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="{Binding StopLabel}" Click="Stop_Click" Margin="12,0,0,0" Width="146"
+                <DockPanel Margin="0,8,0,0" Height="54" Visibility="{Binding IsAsking, Converter={StaticResource Show}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Keep going" Click="KeepGoing_Click" Margin="12,0,0,0" Width="146"
+                            HorizontalContentAlignment="Center" VerticalAlignment="Bottom" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="Stop" Click="Stop_Click" Margin="12,0,0,0" Width="146"
+                            HorizontalContentAlignment="Center" VerticalAlignment="Bottom" />
+                    <TextBlock Text="{Binding Question}" ToolTip="{Binding Question}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                </DockPanel>
+                <DockPanel Margin="0,8,0,0" MinHeight="54" Visibility="{Binding IsNotAsking, Converter={StaticResource Show}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="Cancel" Click="Cancel_Click" Margin="12,0,0,0" Width="146"
                             HorizontalContentAlignment="Center" VerticalAlignment="Bottom" />
                     <!-- Anteil an der Rechenzeit pro Bild: Decode, Calculate, Encode -->
-                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Stages}" Focusable="False" Margin="12,0,0,0" VerticalAlignment="Bottom"
-                                  Visibility="{Binding IsRunning, Converter={StaticResource Show}}">
+                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Stages}" Focusable="False" Margin="12,0,0,0" VerticalAlignment="Bottom">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Width="108" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -272,24 +331,64 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <Grid Height="36" VerticalAlignment="Bottom">
-                        <ProgressBar Maximum="1" Value="{Binding Progress, Mode=OneWay}">
-                            <ProgressBar.Template>
-                                <ControlTemplate TargetType="ProgressBar">
-                                    <Grid>
-                                        <Border x:Name="PART_Track" Background="{StaticResource Tile}" CornerRadius="5" />
-                                        <Border x:Name="PART_Indicator" Background="{Binding ProgressColor}" CornerRadius="5" HorizontalAlignment="Left" />
-                                    </Grid>
-                                </ControlTemplate>
-                            </ProgressBar.Template>
-                        </ProgressBar>
+                        <ProgressBar Style="{StaticResource Bar}" Tag="5" />
                         <TextBlock Text="{Binding Percent}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                 </DockPanel>
                 <TextBlock Text="{Binding Notice}" Foreground="{StaticResource SoftText}" Margin="0,12,0,0" Visibility="{Binding HasNotice, Converter={StaticResource Show}}" />
-                <ScrollViewer MaxHeight="200" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding HasFailures, Converter={StaticResource Show}}">
-                    <ItemsControl ItemsSource="{Binding Failures}" Focusable="False">
+                </StackPanel>
+
+                <DockPanel Visibility="{Binding ShowResult, Converter={StaticResource Show}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Secondary}" Content="Close" Click="CloseResult_Click" Width="146" HorizontalContentAlignment="Center" />
+                    <TextBlock Text="{Binding Result}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ResultTime}" Foreground="#C3C8CA" VerticalAlignment="Center" Margin="12,2,0,0" />
+                </DockPanel>
+
+                <!-- Wartende, fertige und fehlgeschlagene Dateien -->
+                <ScrollViewer MaxHeight="220" Margin="0,12,0,-8" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding HasList, Converter={StaticResource Show}}">
+                    <ItemsControl ItemsSource="{Binding Jobs}" Focusable="False">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate><TextBlock Text="{Binding}" Foreground="#FF8A80" TextWrapping="Wrap" Margin="0,0,0,4" /></DataTemplate>
+                            <DataTemplate>
+                                <Grid MinHeight="40" Visibility="{Binding IsListed, Converter={StaticResource Show}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="28" />
+                                        <ColumnDefinition Width="46" />
+                                        <ColumnDefinition Width="*" MinWidth="160" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="158" />
+                                    </Grid.ColumnDefinitions>
+                                    <Viewbox Width="16" Height="16" HorizontalAlignment="Left">
+                                        <Path x:Name="StateIcon" Style="{StaticResource Icon}" Data="{StaticResource ClockIcon}" Stroke="#C3C8CA" />
+                                    </Viewbox>
+                                    <Border Grid.Column="1" Background="{Binding SlotColor}" CornerRadius="6" Width="34" Height="22" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding SlotLabel}" Foreground="White" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="2" Text="{Binding FileName}" ToolTip="{Binding FileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="Status" Grid.Column="3" Text="{Binding Status}" FontSize="13" Foreground="#C3C8CA" MaxWidth="440" TextWrapping="Wrap" TextAlignment="Right"
+                                               VerticalAlignment="Center" Margin="12,4,0,4" />
+                                    <Button Grid.Column="4" Style="{StaticResource Quiet}" Click="Job_Click" HorizontalAlignment="Right" AutomationProperties.Name="{Binding ActionName}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Viewbox Width="16" Height="16" Margin="0,0,8,0">
+                                                <Path x:Name="ActionIcon" Style="{StaticResource Icon}" Data="{StaticResource RemoveIcon}" Stroke="{StaticResource Text}" />
+                                            </Viewbox>
+                                            <TextBlock Text="{Binding Action}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="Done">
+                                        <Setter TargetName="StateIcon" Property="Data" Value="{StaticResource CheckIcon}" />
+                                        <Setter TargetName="StateIcon" Property="Stroke" Value="#8FD19A" />
+                                        <Setter TargetName="ActionIcon" Property="Data" Value="{StaticResource FolderIcon}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Failed">
+                                        <Setter TargetName="StateIcon" Property="Data" Value="{StaticResource WarningIcon}" />
+                                        <Setter TargetName="StateIcon" Property="Stroke" Value="#FF8A80" />
+                                        <Setter TargetName="Status" Property="Foreground" Value="#FF8A80" />
+                                        <Setter TargetName="ActionIcon" Property="Data" Value="{StaticResource RetryIcon}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
@@ -297,4 +396,14 @@
         </Border>
     </StackPanel>
     </ScrollViewer>
+
+    <!-- Steht einige Sekunden über dem Inhalt, damit das Fenster dabei nicht springt. -->
+    <Border Background="#F2F2F2" CornerRadius="20" Padding="18,4,5,4" Margin="24,0,24,12" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            Visibility="{Binding HasUndo, Converter={StaticResource Show}}">
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Undo}" Content="Undo" Click="Undo_Click" Margin="14,0,0,0" />
+            <TextBlock Text="{Binding UndoText}" Foreground="#1C1E1F" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+    </Border>
+    </Grid>
 </Window>
