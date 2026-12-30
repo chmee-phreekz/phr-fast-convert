@@ -76,8 +76,15 @@ public class RuleTests
     [Theory]
     [InlineData("#FFE000", "#000000")]
     [InlineData("#1030A0", "#FFFFFF")]
+    [InlineData("#5B6EE1", "#FFFFFF")]
     [InlineData(Preset.DefaultColor, "#FFFFFF")]
     public void Text_stays_readable_on_any_color(string color, string text) => Assert.Equal(text, HexColor.TextOn(color));
+
+    [Theory]
+    [InlineData("#FFFFFF", "#737373")]
+    [InlineData("#1030A0", "#1030A0")]
+    [InlineData("#000000", "#000000")]
+    public void Progress_color_is_dark_enough_for_white_text(string color, string expected) => Assert.Equal(expected, HexColor.UnderWhiteText(color));
 
     [Fact]
     public void Button_shows_real_values_while_a_file_is_running()
@@ -224,7 +231,7 @@ public class RuleTests
 
         var changed = Preset.Defaults.ToArray();
         changed[1] = new(Targets.Original, Quality.Small, AudioMode.Aac);
-        changed[2] = new(Targets.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Light, true, "#FF8800", FrameRate.Fps50);
+        changed[2] = new(Targets.P900, Quality.Big, AudioMode.Passthrough, "Archiv", Denoise.Strong, true, "#FF8800", FrameRate.Fps50);
         store.Save(changed);
         Assert.Equal(changed, store.Load());
 
@@ -234,6 +241,10 @@ public class RuleTests
         Assert.Equal(6, old.Count);
         Assert.Equal(("Alt", "1600x900@orig", "UHD small"), (old[0].DisplayName, old[0].Summary[0], old[1].DisplayName));
         Assert.Equal(Preset.Defaults.Skip(2), old.Skip(2));
+
+        // Bis v0.63 gab es beim Denoising die Stufe „Light“.
+        File.WriteAllText(path, """[{"Target":"UHD","Quality":"Small","Audio":"Aac","Name":"Alt","Denoise":"Light","Sharpen":"Light"}]""");
+        Assert.Equal(("Alt", Denoise.Fast, Sharpen.Light), (store.Load()[0].Name, store.Load()[0].Denoise, store.Load()[0].Sharpen));
 
         File.WriteAllText(path, "{ kaputt");
         Assert.Equal(Preset.Defaults, store.Load());

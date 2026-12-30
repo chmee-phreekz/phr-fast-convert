@@ -66,6 +66,7 @@ function Drag-To($name, $path = $source) {
         [Win.Mouse]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 50
     }
+    if (!((Texts) -match '^Convert (1 file|files)$')) { throw 'Das Quadrat zeigt nicht, was beim Loslassen passiert' }
     Photo '3-ziehen'
     [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 500
@@ -132,6 +133,7 @@ try {
     if ((Wait-Title) -ne 'phr-fast-convert  |  NVENC · Vulkan · DX12') { throw "Fensterkopf: $(Wait-Title)" }
     if (!(Test-Path "$settings/config.json")) { throw 'Config-Datei wurde nicht angelegt' }
     if ((Texts) -match 'could not be read') { throw 'Hinweis ohne Grund' }
+    if (!((Texts) -match '^Drop files on a preset')) { throw 'Hinweis nach dem Start fehlt' }
     Photo '1-start'
     $closed = $window.Current.BoundingRectangle.Height
 
@@ -169,7 +171,7 @@ try {
     Choose 'fps' '50'
     Choose 'Bitrate' 'Big  40 Mbit/s'
     Choose 'Denoising' 'Fast'
-    Choose 'Denoising' 'Light'
+    Choose 'Denoising' 'Strong'
     Choose 'Superscale' 'On'
     Choose 'Superscale' 'Off'
     Choose 'Sharpening' 'Medium'
@@ -200,7 +202,7 @@ try {
     Start-Sleep 5
     if ([Math]::Abs($window.Current.BoundingRectangle.Height - $closed) -gt 1) { throw 'Unterer Bereich ist noch sichtbar' }
     $saved = Get-Content "$env:APPDATA/phr-fast-convert/presets.json" -Raw | ConvertFrom-Json
-    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Light' -or $saved[0].Superscale -or $saved[0].Sharpen -ne 'Light') { throw 'Preset nicht gespeichert' }
+    if ($saved[0].Target -ne 'Uhd' -or $saved[0].Quality -ne 'Big' -or $saved[0].FrameRate -ne 'Fps50' -or $saved[0].Color -ne '#FF8800' -or $saved[0].Denoise -ne 'Strong' -or $saved[0].Superscale -or $saved[0].Sharpen -ne 'Light') { throw 'Preset nicht gespeichert' }
 
     # Ein Ordner mit einer kaputten Datei und einem langen Namen: eine Zeile, der Fehler steht darunter.
     $several = New-Item -ItemType Directory -Force "$env:TEMP/phr-ui-ordner"

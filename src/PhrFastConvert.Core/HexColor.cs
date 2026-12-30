@@ -21,20 +21,36 @@ public static class HexColor
         return ((byte)(value >> 16), (byte)(value >> 8), (byte)value);
     }
 
-    /// <summary>Mischt Weiß bei, 0 lässt die Farbe unverändert, 1 ergibt Weiß.</summary>
-    public static string Lighten(string hex, double amount)
+    /// <summary>Mischt <paramref name="other"/> bei, 0 lässt die Farbe unverändert.</summary>
+    public static string Mix(string hex, string other, double amount)
     {
-        var (r, g, b) = ToRgb(hex);
-        byte Mix(byte c) => (byte)Math.Round(c + (255 - c) * amount);
-        return $"#{Mix(r):X2}{Mix(g):X2}{Mix(b):X2}";
+        var (a, b) = (ToRgb(hex), ToRgb(other));
+        byte Part(byte x, byte y) => (byte)Math.Round(x + (y - x) * amount);
+        return $"#{Part(a.R, b.R):X2}{Part(a.G, b.G):X2}{Part(a.B, b.B):X2}";
     }
 
-    /// <summary>Wählt Schwarz oder Weiß, je nachdem, was auf der Farbe besser lesbar ist.</summary>
-    public static string TextOn(string hex)
+    /// <summary>Farbe für große Schrift: Weiß, solange der Kontrast dafür reicht (3:1), sonst Schwarz.</summary>
+    public static string TextOn(string hex) => Luminance(hex) > 0.3 ? "#000000" : "#FFFFFF";
+
+    /// <summary>Dunkelt die Farbe ab, bis auch kleine weiße Schrift darauf lesbar ist (4,5:1).</summary>
+    public static string UnderWhiteText(string hex)
+    {
+        var result = hex;
+        for (var amount = 0.05; Luminance(result) > 0.183; amount += 0.05) result = Mix(hex, "#000000", amount);
+        return result;
+    }
+
+    /// <summary>Ob sich zwei Farben nebeneinander kaum unterscheiden.</summary>
+    public static bool IsClose(string first, string second)
+    {
+        var (a, b) = (ToRgb(first), ToRgb(second));
+        return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 60;
+    }
+
+    private static double Luminance(string hex)
     {
         static double Linear(byte c) => c / 255.0 <= 0.04045 ? c / 255.0 / 12.92 : Math.Pow((c / 255.0 + 0.055) / 1.055, 2.4);
         var (r, g, b) = ToRgb(hex);
-        var luminance = 0.2126 * Linear(r) + 0.7152 * Linear(g) + 0.0722 * Linear(b);
-        return luminance > 0.179 ? "#000000" : "#FFFFFF";
+        return 0.2126 * Linear(r) + 0.7152 * Linear(g) + 0.0722 * Linear(b);
     }
 }
